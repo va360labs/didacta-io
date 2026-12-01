@@ -67,6 +67,30 @@ hereda una copia de `process.env`.
 
 [vm]: https://nodejs.org/api/vm.html
 
+## Modelo de confianza de los paquetes SCORM
+
+Léelo antes de dar a alguien permiso para subir contenido.
+
+**Un paquete SCORM es una web, y se ejecuta en el dominio de tu aula.** Para
+hablar con el reproductor, el paquete busca la API del LMS en `window.parent`,
+y el navegador solo deja leerla entre documentos del mismo origen. Por eso su
+HTML y sus scripts se sirven desde el propio dominio del aula, sin aislar:
+pueden hacer lo mismo que la sesión de quien abre la lección. Es el mismo
+modelo de cualquier LMS que sirve SCORM en su dominio.
+
+Por eso:
+
+- **Subir un paquete es publicar código.** Solo pueden hacerlo quienes
+  administran el aula y los formadores (`super_admin`, `tenant_admin`,
+  `formador`). Da el rol de formador a quien le confiarías eso, y sube solo
+  paquetes de procedencia conocida.
+- **Un paquete solo se ejecuta en el aula que lo subió.** Pedido por el dominio
+  de otra aula —o por uno que no es de ninguna— se sirve inerte
+  (`application/octet-stream`, `nosniff`, `Content-Security-Policy: sandbox`):
+  un aula no puede colar código en el origen de otra.
+- El resto de lo que se sube (imágenes, adjuntos, avatares) se sirve siempre
+  inerte, también en su propia aula.
+
 ## Versiones soportadas
 
 Durante alpha cerrada (`v0.0.x-alpha`): solo el último alpha publicado. Si reportas un bug en un alpha viejo, te pedimos actualizar al último primero.

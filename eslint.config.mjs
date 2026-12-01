@@ -40,6 +40,10 @@ export default [
       '**/.turbo/**',
       // Documentación fuera del árbol versionado (ver .gitignore).
       '.fueradegit/**',
+      // El storage en disco de una API levantada en local (ver .gitignore): lo
+      // que hay ahí lo ha subido alguien, no es código del repo. Tras pasar el
+      // E2E de SCORM quedan los `.js` de sus paquetes, y el lint los juzgaba.
+      'apps/api/data/**',
     ],
   },
   js.configs.recommended,

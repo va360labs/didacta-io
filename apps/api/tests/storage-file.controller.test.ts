@@ -5,7 +5,9 @@ import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { isPublicStorageKey } from '../src/modules/public-storage-keys';
+import { resolvePublicHost } from '../src/common/resolve-public-host';
+import { isPublicStorageKey, scormPackageTenant } from '../src/modules/public-storage-keys';
+import { TenantResolverService } from '../src/tenancy/tenant-resolver.service';
 
 /**
  * `GET /api/v1/storage/file/*` es público (lo que sirve se carga desde `<img>`,
@@ -37,7 +39,38 @@ const FILES: Record<string, string> = {
   'tenants/tenant-a/branding/logo.png': 'LOGO',
   'scorm/tenant-a/paquete-1/index.html': '<html>scorm</html>',
   'scorm/tenant-a/paquete-1/js/api.js': 'js',
+  'scorm/tenant-a/paquete-1/css/estilos.css': 'css',
+  'scorm/tenant-a/paquete-1/datos/curso.json': '{}',
+  'scorm/tenant-a/paquete-1/media/foto.png': 'PNG',
+  'scorm/tenant-a/paquete-1/media/raro.xyz': 'desconocido',
   'mod-uploads/mod-migrator/tenant-a/0a1b2c': 'portada',
+  // Un HTML que NO es de un paquete: lo sube cualquiera con rol para subir.
+  'tenants/tenant-a/uploads/1785782996000-pagina.html': '<script>alert(1)</script>',
+};
+
+/**
+ * Los dominios de este test y de qué aula es cada uno. Lo que no esté aquí no
+ * es de nadie, que es lo que responde el resolver real para un host
+ * desconocido o para el de un aula suspendida.
+ */
+const HOSTS: Record<string, string> = {
+  'aula-a.test': 'tenant-a',
+  'otro-dominio-del-aula-a.test': 'tenant-a',
+  'aula-b.test': 'tenant-b',
+};
+
+/** Hace fallar al resolver para una petición (la base caída, por ejemplo). */
+const HOST_QUE_REVIENTA = 'revienta.test';
+
+const fakeTenants = {
+  // Mismo camino que el resolver real: el host PÚBLICO de la petición
+  // (`x-forwarded-host` antes que `host`), sin puerto.
+  async resolveByRequest(req: { headers: Record<string, string | string[] | undefined> }) {
+    const host = (resolvePublicHost(req) ?? '').toLowerCase().split(':')[0] ?? '';
+    if (host === HOST_QUE_REVIENTA) throw new Error('la base no contesta');
+    const id = HOSTS[host];
+    return id ? { id } : null;
+  },
 };
 
 describe('StorageFileController · qué se sirve sin sesión', () => {
@@ -58,7 +91,10 @@ describe('StorageFileController · qué se sirve sin sesión', () => {
     // Se importa DESPUÉS de fijar STORAGE_ROOT: el controlador resuelve la raíz
     // al construirse.
     const { StorageFileController } = await import('../src/modules/storage-file.controller');
-    @Module({ controllers: [StorageFileController] })
+    @Module({
+      controllers: [StorageFileController],
+      providers: [{ provide: TenantResolverService, useValue: fakeTenants }],
+    })
     class StorageFileAppModule {}
 
     app = await NestFactory.create<NestFastifyApplication>(
@@ -78,7 +114,8 @@ describe('StorageFileController · qué se sirve sin sesión', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  const get = (path: string) => app.inject({ method: 'GET', url: `/api/v1/storage/file/${path}` });
+  const get = (path: string, headers: Record<string, string> = {}) =>
+    app.inject({ method: 'GET', url: `/api/v1/storage/file/${path}`, headers });
 
   describe('la clave maestra de cifrado', () => {
     it.each([
@@ -154,6 +191,126 @@ describe('StorageFileController · qué se sirve sin sesión', () => {
     it('un fichero público que no existe → 404', async () => {
       expect((await get('tenants/tenant-a/uploads/no-existe.png')).statusCode).toBe(404);
     });
+  });
+
+  /**
+   * Un paquete SCORM es una web: su HTML tiene que pintarse y ejecutar sus
+   * scripts dentro del reproductor. Servido como el resto (octet-stream +
+   * `nosniff` + `sandbox`) el reproductor se queda en blanco, y así estuvo en
+   * disco local: el test de arriba daba por buenas justo esas cabeceras.
+   *
+   * Pero lo que se ejecuta corre con el origen del dominio por el que se pide.
+   * Por eso solo se sirve ejecutable por un dominio del aula DUEÑA del paquete.
+   */
+  describe('un paquete SCORM se ejecuta en su aula y solo en su aula', () => {
+    const ENTRADA = 'scorm/tenant-a/paquete-1/index.html';
+
+    it.each([
+      ['el HTML de entrada', ENTRADA, 'text/html'],
+      ['un script', 'scorm/tenant-a/paquete-1/js/api.js', 'text/javascript'],
+      ['una hoja de estilos', 'scorm/tenant-a/paquete-1/css/estilos.css', 'text/css'],
+      ['un JSON de datos', 'scorm/tenant-a/paquete-1/datos/curso.json', 'application/json'],
+      ['una imagen', 'scorm/tenant-a/paquete-1/media/foto.png', 'image/png'],
+    ])('%s, por el dominio de su aula → su tipo real y sin sandbox', async (_caso, path, type) => {
+      const res = await get(path, { host: 'aula-a.test' });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toBe(type);
+      expect(res.headers['content-security-policy']).toBeUndefined();
+      // El reproductor lo carga en un <iframe>: nada que lo impida.
+      expect(res.headers['x-frame-options']).toBeUndefined();
+      // Con el tipo bien puesto, `nosniff` ya no estorba y se queda.
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+    });
+
+    it('sin charset en la cabecera: manda el que declare el propio paquete', async () => {
+      const res = await get(ENTRADA, { host: 'aula-a.test' });
+      expect(res.headers['content-type']).not.toContain('charset');
+    });
+
+    it('detrás del rewrite de Next el dominio llega en x-forwarded-host', async () => {
+      const res = await get(ENTRADA, {
+        host: 'localhost:4000',
+        'x-forwarded-host': 'aula-a.test',
+      });
+      expect(res.headers['content-type']).toBe('text/html');
+      expect(res.headers['content-security-policy']).toBeUndefined();
+    });
+
+    it('cualquier otro dominio de la misma aula también vale', async () => {
+      const res = await get(ENTRADA, { host: 'otro-dominio-del-aula-a.test' });
+      expect(res.headers['content-type']).toBe('text/html');
+      expect(res.headers['content-security-policy']).toBeUndefined();
+    });
+
+    it('un fichero del paquete de tipo desconocido no se adivina', async () => {
+      const res = await get('scorm/tenant-a/paquete-1/media/raro.xyz', { host: 'aula-a.test' });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toBe('application/octet-stream');
+    });
+
+    it.each<[string, Record<string, string>]>([
+      ['el dominio de OTRA aula', { host: 'aula-b.test' }],
+      [
+        'OTRA aula, llegando por el rewrite',
+        { host: 'localhost:4000', 'x-forwarded-host': 'aula-b.test' },
+      ],
+      ['un dominio que no es de ningún aula', { host: 'nadie.test' }],
+      ['el host interno de la api', { host: 'localhost:4000' }],
+      ['un dominio cuya resolución falla', { host: HOST_QUE_REVIENTA }],
+    ])('control: pedido por %s sale inerte', async (_caso, headers) => {
+      const res = await get(ENTRADA, headers);
+      // Se sigue sirviendo (la clave es pública), pero no puede ejecutar nada.
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toBe('<html>scorm</html>');
+      expect(res.headers['content-type']).toBe('application/octet-stream');
+      expect(res.headers['content-security-policy']).toBe('sandbox');
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+    });
+
+    it('control: un script del paquete pedido por otra aula no sale como script', async () => {
+      const res = await get('scorm/tenant-a/paquete-1/js/api.js', { host: 'aula-b.test' });
+      expect(res.headers['content-type']).toBe('application/octet-stream');
+      expect(res.headers['content-security-policy']).toBe('sandbox');
+    });
+
+    it('control: un HTML subido que NO es de un paquete sigue inerte en su propia aula', async () => {
+      const res = await get('tenants/tenant-a/uploads/1785782996000-pagina.html', {
+        host: 'aula-a.test',
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['content-type']).toBe('application/octet-stream');
+      expect(res.headers['content-security-policy']).toBe('sandbox');
+    });
+
+    it('control: un fichero oculto del paquete sigue sin servirse, ni en su aula', async () => {
+      const res = await get('scorm/tenant-a/paquete-1/.htaccess', { host: 'aula-a.test' });
+      expect(res.statusCode).toBe(404);
+    });
+  });
+});
+
+describe('scormPackageTenant', () => {
+  it.each([
+    ['scorm/tenant-a/paquete-1/index.html', 'tenant-a'],
+    ['scorm/tenant-a/paquete-1/js/sub/api.js', 'tenant-a'],
+    [
+      'scorm/11111111-2222-4333-8444-555555555555/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee/index.html',
+      '11111111-2222-4333-8444-555555555555',
+    ],
+  ])('%s → %s', (key, tenant) => {
+    expect(scormPackageTenant(key)).toBe(tenant);
+  });
+
+  it.each([
+    'tenants/tenant-a/uploads/scorm/tenant-b/p/index.html',
+    'tenants/tenant-a/uploads/1-a.html',
+    'mod-uploads/scorm/tenant-a/abc',
+    'scorm/tenant-a/index.html',
+    'scorm/tenant-a/paquete-1/',
+    'Scorm/tenant-a/paquete-1/index.html',
+    '',
+  ])('%j no es de un paquete', (key) => {
+    expect(scormPackageTenant(key)).toBeNull();
   });
 });
 

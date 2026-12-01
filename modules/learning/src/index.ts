@@ -40,6 +40,7 @@ export {
 } from './learning-paths.service.js';
 export {
   ScormService,
+  scormContentType,
   type ScormPackageMetadata,
   type ScormAttemptState,
 } from './scorm.service.js';
