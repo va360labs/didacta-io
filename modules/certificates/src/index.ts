@@ -9,19 +9,43 @@ import { CertificatesService } from './certificates.service.js';
 
 export { manifest };
 export { CertificatesService };
-export { CERTIFICATE_REVOKE_REASON_REFUND } from './certificates.service.js';
+export {
+  CERTIFICATE_BACKGROUND_MAX_BYTES,
+  CERTIFICATE_REVOKE_REASON_REFUND,
+} from './certificates.service.js';
 export {
   CERTIFICATE_COPY,
   CERTIFICATE_LANGS,
+  fillCertificateBody,
   renderCertificatePdf,
   toCertificateLang,
   type CertificateLang,
 } from './pdf-renderer.js';
 export {
+  CERTIFICATE_ALIGNS,
+  CERTIFICATE_FONTS,
+  CERTIFICATE_FRAMES,
+  CERTIFICATE_MIN_CONTENT_MM,
+  CERTIFICATE_PAGE_MM,
+  CERTIFICATE_SUBTITLE_MAX,
+  CERTIFICATE_TITLE_MAX,
+  DEFAULT_CERTIFICATE_DESIGN,
+  certificateDesignSchema,
+  isBackgroundKeyOfTenant,
+  normalizeCertificateDesign,
+  type CertificateAlign,
+  type CertificateDesign,
+  type CertificateDesignInput,
+  type CertificateFont,
+  type CertificateFrame,
+  type CertificateMargins,
+} from './design.js';
+export {
   CertificatesError,
   CertificateNotFoundError,
   CertificateAlreadyIssuedError,
   CertificateNumberExhaustedError,
+  TemplateBackgroundInvalidError,
   TemplateNotFoundError,
   TemplateNameTakenError,
   TemplateInUseError,

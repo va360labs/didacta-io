@@ -71,6 +71,10 @@ const SKIP_TYPE_CHECK = process.env.SKIP_TYPE_CHECK === '1';
  *    abiertos a `https:` a propósito: el almacenamiento puede ser S3, MinIO o
  *    un CDN del operador, y una lista cerrada aquí rompería SCORM, los PDF y
  *    los vídeos de instalaciones que no conocemos.
+ *  · `frame-src` admite además `blob:`: la vista previa de una plantilla de
+ *    certificado es un PDF que la propia página acaba de pedir a la API y
+ *    enseña en un `<iframe>`. Una URL `blob:` solo existe dentro de la pestaña
+ *    que la creó y `'self'` no la cubre.
  *
  * Todo el valor se puede sustituir con `WEB_CSP` si el operador quiere una
  * política más estricta.
@@ -89,7 +93,7 @@ const CSP = (
     "media-src 'self' blob: https:",
     "font-src 'self' data:",
     "connect-src 'self' https:",
-    "frame-src 'self' https:",
+    "frame-src 'self' blob: https:",
   ].join('; ')
 ).trim();
 

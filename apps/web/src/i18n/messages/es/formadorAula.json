@@ -329,7 +329,6 @@
     "saving": "Guardando…",
     "saveChanges": "Guardar cambios",
     "createTemplate": "Crear plantilla",
-    "previewPdf": "Vista previa PDF",
     "cancel": "Cancelar",
     "emptyTitle": "Aún no hay plantillas",
     "emptyHint": "La primera que marques como <strong>default</strong> se aplicará a todos los cursos del tenant que no tengan una asignada.",
@@ -339,6 +338,73 @@
     "markDefault": "Marcar default",
     "edit": "Editar",
     "delete": "Eliminar",
-    "cantDeleteDefault": "No se puede eliminar la plantilla default."
+    "cantDeleteDefault": "No se puede eliminar la plantilla default.",
+    "editorIntro": "Lo que cambies se ve al momento en la vista previa. Los datos del alumno, el curso, la fecha, el número y la verificación salen siempre, con cualquier diseño.",
+    "sectionContent": "Contenido",
+    "sectionBrand": "Marca",
+    "sectionDesign": "Diseño",
+    "titleLabel": "Título (opcional)",
+    "titlePlaceholder": "CERTIFICADO",
+    "subtitleLabel": "Subtítulo (opcional)",
+    "subtitlePlaceholder": "DE FINALIZACIÓN",
+    "titleHint": "Si los dejas vacíos salen «Certificado» y «De finalización», en el idioma de cada alumno. Con un título propio, el subtítulo solo sale si lo escribes.",
+    "fontLabel": "Tipografía",
+    "font": {
+      "modern": "Moderna",
+      "classic": "Clásica",
+      "elegant": "Elegante",
+      "geometric": "Geométrica",
+      "script": "Caligráfica"
+    },
+    "fontHint": {
+      "modern": "De palo seco, limpia",
+      "classic": "Romana de libro, sobria",
+      "elegant": "Título y nombre con mucho contraste",
+      "geometric": "Redonda y actual",
+      "script": "El nombre del alumno, en caligrafía"
+    },
+    "frameLabel": "Marco",
+    "frame": {
+      "classic": "Clásico",
+      "simple": "Sencillo",
+      "corners": "Esquinas",
+      "none": "Sin marco"
+    },
+    "backgroundLabel": "Imagen de fondo",
+    "backgroundHint": "Tu propio diseño a página completa: A4 apaisado, en PNG, JPG o WebP de hasta 10 MB (lo ideal, 2480 × 1754 px). Los datos del certificado se escriben encima. Al ponerla se quita el marco; puedes volver a elegirlo.",
+    "backgroundUpload": "Subir imagen",
+    "backgroundReplace": "Cambiar imagen",
+    "backgroundRemove": "Quitar",
+    "backgroundUploading": "Subiendo…",
+    "backgroundError": "No pudimos subir la imagen.",
+    "backgroundTooBig": "La imagen pesa más de 10 MB.",
+    "backgroundAlt": "Imagen de fondo del certificado",
+    "withBackground": "con fondo propio",
+    "textColorLabel": "Color de texto propio",
+    "textColorHint": "Por defecto el texto es oscuro. Con un fondo oscuro, actívalo y elige un color claro.",
+    "alignLabel": "Alineación",
+    "align": {
+      "left": "Izquierda",
+      "center": "Centro",
+      "right": "Derecha"
+    },
+    "marginsLabel": "Márgenes del contenido (mm)",
+    "marginsHint": "Cuánto se separa el texto de cada borde de la página. Súbelos por el lado donde tu fondo tenga dibujo.",
+    "marginsReset": "Restablecer",
+    "marginsTooBig": "Con esos márgenes no queda sitio para el contenido: tienen que quedar al menos {width} × {height} mm.",
+    "margin": {
+      "top": "Arriba",
+      "right": "Derecha",
+      "bottom": "Abajo",
+      "left": "Izquierda"
+    },
+    "showLogoLabel": "Logo o nombre de la academia en la cabecera",
+    "showTitleLabel": "Título grande",
+    "previewTitle": "Vista previa",
+    "previewHint": "Con un alumno y un curso de ejemplo.",
+    "previewOpen": "Abrir en otra pestaña",
+    "previewUpdating": "Actualizando…",
+    "previewEmpty": "Escribe el cuerpo para ver la vista previa.",
+    "previewFrameTitle": "Vista previa del certificado"
   }
 }

@@ -543,6 +543,9 @@ importers:
       '@didacta/database':
         specifier: workspace:*
         version: link:../../packages/database
+      fontkit:
+        specifier: ^2.0.4
+        version: 2.0.4
       pdfkit:
         specifier: ^0.16.0
         version: 0.16.0

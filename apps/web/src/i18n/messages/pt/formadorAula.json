@@ -329,7 +329,6 @@
     "saving": "Salvando…",
     "saveChanges": "Salvar alterações",
     "createTemplate": "Criar modelo",
-    "previewPdf": "Prévia em PDF",
     "cancel": "Cancelar",
     "emptyTitle": "Ainda não há modelos",
     "emptyHint": "O primeiro que você marcar como <strong>padrão</strong> será aplicado a todos os cursos do tenant que não tenham um atribuído.",
@@ -339,6 +338,73 @@
     "markDefault": "Marcar como padrão",
     "edit": "Editar",
     "delete": "Excluir",
-    "cantDeleteDefault": "Não é possível excluir o modelo padrão."
+    "cantDeleteDefault": "Não é possível excluir o modelo padrão.",
+    "editorIntro": "O que você mudar aparece na hora na pré-visualização. Os dados do aluno, o curso, a data, o número e a verificação aparecem sempre, com qualquer design.",
+    "sectionContent": "Conteúdo",
+    "sectionBrand": "Marca",
+    "sectionDesign": "Design",
+    "titleLabel": "Título (opcional)",
+    "titlePlaceholder": "CERTIFICADO",
+    "subtitleLabel": "Subtítulo (opcional)",
+    "subtitlePlaceholder": "DE CONCLUSÃO",
+    "titleHint": "Se ficarem vazios aparecem «Certificado» e «De conclusão», no idioma de cada aluno. Com um título próprio, o subtítulo só aparece se você o escrever.",
+    "fontLabel": "Tipografia",
+    "font": {
+      "modern": "Moderna",
+      "classic": "Clássica",
+      "elegant": "Elegante",
+      "geometric": "Geométrica",
+      "script": "Caligráfica"
+    },
+    "fontHint": {
+      "modern": "Sem serifa, limpa",
+      "classic": "Romana de livro, sóbria",
+      "elegant": "Título e nome com muito contraste",
+      "geometric": "Redonda e atual",
+      "script": "O nome do aluno, em caligrafia"
+    },
+    "frameLabel": "Moldura",
+    "frame": {
+      "classic": "Clássica",
+      "simple": "Simples",
+      "corners": "Cantos",
+      "none": "Sem moldura"
+    },
+    "backgroundLabel": "Imagem de fundo",
+    "backgroundHint": "O seu próprio design em página inteira: A4 paisagem, em PNG, JPG ou WebP de até 10 MB (o ideal, 2480 × 1754 px). Os dados do certificado são escritos por cima. Ao adicioná-la a moldura é removida; você pode escolhê-la de novo.",
+    "backgroundUpload": "Enviar imagem",
+    "backgroundReplace": "Trocar imagem",
+    "backgroundRemove": "Remover",
+    "backgroundUploading": "Enviando…",
+    "backgroundError": "Não foi possível enviar a imagem.",
+    "backgroundTooBig": "A imagem tem mais de 10 MB.",
+    "backgroundAlt": "Imagem de fundo do certificado",
+    "withBackground": "com fundo próprio",
+    "textColorLabel": "Cor de texto própria",
+    "textColorHint": "Por padrão o texto é escuro. Com um fundo escuro, ative e escolha uma cor clara.",
+    "alignLabel": "Alinhamento",
+    "align": {
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita"
+    },
+    "marginsLabel": "Margens do conteúdo (mm)",
+    "marginsHint": "Quanto o texto se afasta de cada borda da página. Aumente do lado em que o seu fundo tiver desenho.",
+    "marginsReset": "Restaurar",
+    "marginsTooBig": "Com essas margens não sobra espaço para o conteúdo: precisam sobrar pelo menos {width} × {height} mm.",
+    "margin": {
+      "top": "Acima",
+      "right": "Direita",
+      "bottom": "Abaixo",
+      "left": "Esquerda"
+    },
+    "showLogoLabel": "Logo ou nome da academia no cabeçalho",
+    "showTitleLabel": "Título grande",
+    "previewTitle": "Pré-visualização",
+    "previewHint": "Com um aluno e um curso de exemplo.",
+    "previewOpen": "Abrir em outra aba",
+    "previewUpdating": "Atualizando…",
+    "previewEmpty": "Escreva o corpo para ver a pré-visualização.",
+    "previewFrameTitle": "Pré-visualização do certificado"
   }
 }

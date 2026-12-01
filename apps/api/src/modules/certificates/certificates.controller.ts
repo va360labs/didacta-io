@@ -4,6 +4,7 @@
  */
 
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -18,7 +19,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { CertificatesError } from '@didacta/mod-certificates';
+import { CertificatesError, certificateDesignSchema } from '@didacta/mod-certificates';
 import type { FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { CurrentUser } from '../../auth/decorators';
@@ -26,6 +27,12 @@ import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import type { SessionClaims } from '../../auth/token.service';
 import { ZodValidationPipe } from '../../auth/zod-validation.pipe';
 import { ModuleRegistryService } from '../module-registry.service';
+import {
+  CERTIFICATE_BACKGROUND_UPLOAD_MAX_BYTES,
+  CertificateBackgroundRejectedError,
+  prepareCertificateBackground,
+  type CertificateBackgroundRejection,
+} from './certificate-background';
 
 const TEMPLATE_EDITOR_ROLES = ['super_admin', 'tenant_admin', 'formador'] as const;
 
@@ -39,7 +46,43 @@ const createTemplateSchema = z.object({
   signerName: z.string().max(200).nullable().optional(),
   signerTitle: z.string().max(200).nullable().optional(),
   isDefault: z.boolean().optional(),
+  // Tipografía, marco, distribución y fondo. Opcional y parcial: lo que falte
+  // sale del diseño de siempre (al crear) o del que ya tenía (al actualizar).
+  design: certificateDesignSchema.optional(),
 });
+
+/** Base64 de una imagen de hasta 10 MiB, con algo de holgura. */
+const BACKGROUND_MAX_BASE64 = Math.ceil((CERTIFICATE_BACKGROUND_UPLOAD_MAX_BYTES * 1.4) / 4) * 4;
+
+const uploadBackgroundSchema = z.object({
+  /** Los bytes en base64, sin el prefijo `data:...,`. */
+  data: z.string().min(1).max(BACKGROUND_MAX_BASE64),
+});
+type UploadBackgroundDto = z.infer<typeof uploadBackgroundSchema>;
+
+/** Por qué no vale una imagen de fondo, con el `code` que la web traduce. */
+const BACKGROUND_REJECTIONS: Record<
+  CertificateBackgroundRejection,
+  { code: string; message: string }
+> = {
+  not_an_image: {
+    code: 'CERTS_BACKGROUND_NOT_AN_IMAGE',
+    message: 'El fondo tiene que ser una imagen PNG, JPG o WebP.',
+  },
+  too_small: {
+    code: 'CERTS_BACKGROUND_TOO_SMALL',
+    message:
+      'La imagen es demasiado pequeña para un certificado a página completa. Súbela con al menos 1000 píxeles de ancho.',
+  },
+  too_heavy: {
+    code: 'CERTS_BACKGROUND_TOO_HEAVY',
+    message: 'La imagen pesa demasiado. Súbela con menos de 10 MB.',
+  },
+};
+
+function backgroundRejected(reason: CertificateBackgroundRejection): BadRequestException {
+  return new BadRequestException(BACKGROUND_REJECTIONS[reason]);
+}
 
 const updateTemplateSchema = createTemplateSchema.partial();
 
@@ -120,6 +163,31 @@ export class CertificatesController {
       .header('Content-Disposition', 'inline; filename="preview.pdf"')
       .header('Content-Length', String(pdf.length))
       .send(pdf);
+  }
+
+  @Post('templates/background')
+  @ApiOperation({
+    summary:
+      'Subir la imagen de fondo de una plantilla (PNG, JPG o WebP, hasta 10 MB; body: { data: base64 }). Devuelve la `key` que se guarda en `design.backgroundKey` y una `url` para enseñarla. No cambia ninguna plantilla por sí sola.',
+  })
+  async uploadBackground(
+    @CurrentUser() user: SessionClaims | undefined,
+    @Body(new ZodValidationPipe(uploadBackgroundSchema)) dto: UploadBackgroundDto,
+  ) {
+    const u = requireTemplateEditor(user);
+    const input = Buffer.from(dto.data, 'base64');
+    if (input.length === 0) throw backgroundRejected('not_an_image');
+    if (input.length > CERTIFICATE_BACKGROUND_UPLOAD_MAX_BYTES) {
+      throw backgroundRejected('too_heavy');
+    }
+    let jpeg: Buffer;
+    try {
+      jpeg = await prepareCertificateBackground(input);
+    } catch (err) {
+      if (err instanceof CertificateBackgroundRejectedError) throw backgroundRejected(err.reason);
+      throw err;
+    }
+    return this.registry.getCertificatesService().saveTemplateBackground(u.tenantId, jpeg);
   }
 
   @Patch('templates/:id')

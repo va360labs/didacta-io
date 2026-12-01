@@ -5,6 +5,7 @@
 
 import { ApiHttpError, apiFetch } from '@/lib/api-client';
 import { authStorage } from '@/lib/auth-storage';
+import type { CertificateDesign } from './design';
 
 export interface Certificate {
   id: string;
@@ -44,6 +45,10 @@ export interface CertificateTemplate {
   signerName: string | null;
   signerTitle: string | null;
   isDefault: boolean;
+  /** El diseño completo: la API rellena lo que la plantilla no tenga. */
+  design: CertificateDesign;
+  /** URL de la imagen de fondo, para enseñarla; `null` si no tiene. */
+  backgroundUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,6 +61,29 @@ export interface CertificateTemplateInput {
   signerName?: string | null;
   signerTitle?: string | null;
   isDefault?: boolean;
+  /** El diseño, o solo la parte que cambia. */
+  design?: Partial<CertificateDesign>;
+}
+
+/** Lo que devuelve la subida de un fondo. */
+export interface CertificateBackgroundUpload {
+  /** Lo que se guarda en `design.backgroundKey`. */
+  key: string;
+  /** Para enseñar la imagen en el editor. */
+  url: string;
+}
+
+/** El contenido del archivo en base64 (sin el prefijo `data:...,`). */
+function fileToBase64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error('read failed'));
+    reader.onload = () => {
+      const result = String(reader.result ?? '');
+      resolve(result.slice(result.indexOf(',') + 1));
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export const certificateTemplatesApi = {
@@ -116,6 +144,18 @@ export const certificateTemplatesApi = {
       });
     }
     return res.blob();
+  },
+
+  /**
+   * Sube la imagen de fondo de una plantilla (PNG, JPG o WebP). No cambia
+   * ninguna plantilla: devuelve la clave que hay que guardar en su diseño.
+   */
+  async uploadBackground(file: Blob): Promise<CertificateBackgroundUpload> {
+    return apiFetch<CertificateBackgroundUpload>(
+      '/api/v1/modules/certificates/templates/background',
+      { method: 'POST', body: JSON.stringify({ data: await fileToBase64(file) }) },
+      bearer(),
+    );
   },
 };
 

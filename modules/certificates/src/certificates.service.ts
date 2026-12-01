@@ -8,6 +8,13 @@ import type { ModuleContext } from '@didacta/core-kernel';
 import { eventIdempotencyKey } from '@didacta/core-kernel';
 import type { PrismaClient } from '@didacta/database';
 import {
+  backgroundKeyFor,
+  isBackgroundKeyOfTenant,
+  normalizeCertificateDesign,
+  type CertificateDesign,
+  type CertificateDesignInput,
+} from './design.js';
+import {
   CERTIFICATE_COPY,
   renderCertificatePdf,
   toCertificateLang,
@@ -16,6 +23,7 @@ import {
 import {
   CertificateNotFoundError,
   CertificateNumberExhaustedError,
+  TemplateBackgroundInvalidError,
   TemplateInUseError,
   TemplateIsDefaultError,
   TemplateNameTakenError,
@@ -37,9 +45,17 @@ export interface TemplateInput {
   signerName?: string | null;
   signerTitle?: string | null;
   isDefault?: boolean;
+  /**
+   * El diseño, o solo la parte que cambia. Al crear, lo que falte sale del
+   * diseño de siempre; al actualizar, de lo que la plantilla ya tenía.
+   */
+  design?: CertificateDesignInput;
 }
 
 export type TemplateUpdateInput = Partial<TemplateInput>;
+
+/** Lo que mide como mucho un fondo ya preparado (JPEG) que se va a guardar. */
+export const CERTIFICATE_BACKGROUND_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
  * Motivo con el que se revoca un certificado cuando se reembolsa la compra del
@@ -99,6 +115,8 @@ export class CertificatesService {
 
     const issuedAt = new Date();
     const logoData = template?.logoUrl ? await this.fetchLogo(template.logoUrl) : undefined;
+    const design = normalizeCertificateDesign(template?.design);
+    const backgroundData = await this.loadBackground(design.backgroundKey);
     const studentName = user.name ?? user.email;
     // El certificado es del alumno: sale en SU idioma.
     const lang = await this.certificateLang(input.tenantId, user.locale);
@@ -137,6 +155,8 @@ export class CertificatesService {
         tenantName: tenant.name,
         logoData,
         lang,
+        design,
+        backgroundData,
       });
       hash = createHash('sha256').update(pdf).digest('hex');
       await this.ctx.storage.upload(storageKey, pdf, 'application/pdf');
@@ -171,6 +191,9 @@ export class CertificatesService {
               // Sin él, una re-renderización saldría en español aunque el
               // emitido (el del hash) esté en otro idioma.
               lang,
+              // El diseño con el que se dibujó, entero: si la plantilla cambia
+              // mañana, este certificado se vuelve a pintar como salió hoy.
+              design,
             } as never,
           },
         });
@@ -331,8 +354,12 @@ export class CertificatesService {
       tenantName?: string | null;
       logoUrl?: string | null;
       lang?: string | null;
+      design?: unknown;
     };
     const logoData = snapshot.logoUrl ? await this.fetchLogo(snapshot.logoUrl) : undefined;
+    // Los snapshots de antes no guardaban diseño: salieron con el de siempre.
+    const design = normalizeCertificateDesign(snapshot.design);
+    const backgroundData = await this.loadBackground(design.backgroundKey);
     // Los snapshots de antes no guardaban idioma: se emitieron en español.
     const lang = toCertificateLang(snapshot.lang);
     return renderCertificatePdf({
@@ -347,6 +374,8 @@ export class CertificatesService {
       tenantName: snapshot.tenantName ?? undefined,
       logoData,
       lang,
+      design,
+      backgroundData,
     });
   }
 
@@ -355,13 +384,18 @@ export class CertificatesService {
   // -----------------------------------------------------------------------
 
   async listTemplates(tenantId: string) {
-    return this.prisma.modCertificatesTemplate.findMany({
+    const rows = await this.prisma.modCertificatesTemplate.findMany({
       where: { tenantId },
       orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
     });
+    return Promise.all(rows.map((row) => this.withDesign(row)));
   }
 
   async getTemplate(tenantId: string, templateId: string) {
+    return this.withDesign(await this.findTemplate(tenantId, templateId));
+  }
+
+  private async findTemplate(tenantId: string, templateId: string) {
     const t = await this.prisma.modCertificatesTemplate.findFirst({
       where: { tenantId, id: templateId },
     });
@@ -374,8 +408,9 @@ export class CertificatesService {
       where: { tenantId, name: dto.name },
     });
     if (dup) throw new TemplateNameTakenError(dto.name);
+    const design = this.resolveDesign(tenantId, null, dto.design);
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       if (dto.isDefault) {
         await tx.modCertificatesTemplate.updateMany({
           where: { tenantId, isDefault: true },
@@ -392,13 +427,15 @@ export class CertificatesService {
           signerName: dto.signerName ?? null,
           signerTitle: dto.signerTitle ?? null,
           isDefault: dto.isDefault ?? false,
+          design: design as never,
         },
       });
     });
+    return this.withDesign(created);
   }
 
   async updateTemplate(tenantId: string, templateId: string, dto: TemplateUpdateInput) {
-    await this.getTemplate(tenantId, templateId);
+    const current = await this.findTemplate(tenantId, templateId);
 
     if (dto.name) {
       const dup = await this.prisma.modCertificatesTemplate.findFirst({
@@ -406,8 +443,10 @@ export class CertificatesService {
       });
       if (dup) throw new TemplateNameTakenError(dto.name);
     }
+    const design =
+      dto.design !== undefined ? this.resolveDesign(tenantId, current.design, dto.design) : null;
 
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       if (dto.isDefault === true) {
         await tx.modCertificatesTemplate.updateMany({
           where: { tenantId, isDefault: true, id: { not: templateId } },
@@ -424,14 +463,16 @@ export class CertificatesService {
           ...(dto.signerName !== undefined ? { signerName: dto.signerName } : {}),
           ...(dto.signerTitle !== undefined ? { signerTitle: dto.signerTitle } : {}),
           ...(dto.isDefault !== undefined ? { isDefault: dto.isDefault } : {}),
+          ...(design ? { design: design as never } : {}),
         },
       });
     });
+    return this.withDesign(updated);
   }
 
   async setDefaultTemplate(tenantId: string, templateId: string) {
-    await this.getTemplate(tenantId, templateId);
-    return this.prisma.$transaction(async (tx) => {
+    await this.findTemplate(tenantId, templateId);
+    const updated = await this.prisma.$transaction(async (tx) => {
       await tx.modCertificatesTemplate.updateMany({
         where: { tenantId, isDefault: true },
         data: { isDefault: false },
@@ -441,6 +482,95 @@ export class CertificatesService {
         data: { isDefault: true },
       });
     });
+    return this.withDesign(updated);
+  }
+
+  /**
+   * Guarda la imagen de fondo de una plantilla y devuelve su clave (lo que se
+   * pone en `design.backgroundKey`) y una URL para enseñarla en el editor.
+   *
+   * Recibe un JPEG ya preparado: quien llama (la API) valida que lo subido sea
+   * una imagen, la gira, la reduce y la convierte. Va en JPEG porque pdfkit lo
+   * incrusta tal cual; un PNG grande lo tiene que descomprimir entero en cada
+   * certificado, y son segundos.
+   *
+   * No se borra nunca: cada certificado emitido guarda la clave del fondo con
+   * el que salió, y hay que poder volver a dibujarlo.
+   */
+  async saveTemplateBackground(
+    tenantId: string,
+    jpeg: Buffer,
+  ): Promise<{ key: string; url: string }> {
+    const isJpeg = jpeg.length > 3 && jpeg[0] === 0xff && jpeg[1] === 0xd8 && jpeg[2] === 0xff;
+    if (!isJpeg || jpeg.length > CERTIFICATE_BACKGROUND_MAX_BYTES) {
+      throw new TemplateBackgroundInvalidError();
+    }
+    const key = backgroundKeyFor(tenantId, randomUUID());
+    await this.ctx.storage.upload(key, jpeg, 'image/jpeg');
+    return { key, url: await this.ctx.storage.getSignedUrl(key) };
+  }
+
+  /**
+   * El diseño completo que se guarda: lo que ya había (o el de siempre) con lo
+   * que llega encima. El fondo tiene que ser uno subido por ESTA aula: la
+   * clave no puede apuntar al fichero de otra ni a otra cosa del storage.
+   */
+  private resolveDesign(
+    tenantId: string,
+    current: unknown,
+    input: CertificateDesignInput | undefined,
+  ): CertificateDesign {
+    const base = normalizeCertificateDesign(current);
+    if (!input) return base;
+    if (
+      typeof input.backgroundKey === 'string' &&
+      !isBackgroundKeyOfTenant(input.backgroundKey, tenantId)
+    ) {
+      throw new TemplateBackgroundInvalidError();
+    }
+    return normalizeCertificateDesign({
+      ...base,
+      ...input,
+      margins: { ...base.margins, ...(input.margins ?? {}) },
+    });
+  }
+
+  /**
+   * La plantilla tal como la ve el editor: con el diseño completo (aunque en la
+   * base esté vacío o a medias) y la URL del fondo para poder enseñarlo.
+   */
+  private async withDesign<T extends { design: unknown }>(
+    row: T,
+  ): Promise<Omit<T, 'design'> & { design: CertificateDesign; backgroundUrl: string | null }> {
+    const design = normalizeCertificateDesign(row.design);
+    let backgroundUrl: string | null = null;
+    if (design.backgroundKey) {
+      try {
+        backgroundUrl = await this.ctx.storage.getSignedUrl(design.backgroundKey);
+      } catch {
+        // Sin URL el editor no enseña la miniatura; la plantilla sigue valiendo.
+      }
+    }
+    return { ...row, design, backgroundUrl };
+  }
+
+  /**
+   * Lee del storage la imagen de fondo. Como el logo: si no se puede (borrada,
+   * storage caído), el certificado se emite sin fondo; no se deja a un alumno
+   * sin certificado por una imagen.
+   */
+  private async loadBackground(key: string | null): Promise<Buffer | undefined> {
+    if (!key) return undefined;
+    try {
+      const data = await this.ctx.storage.download(key);
+      return data?.length ? data : undefined;
+    } catch (err) {
+      this.ctx.logger.warn('mod.certificates: no se pudo leer el fondo del certificado', {
+        key,
+        error: (err as Error).message,
+      });
+      return undefined;
+    }
   }
 
   /**
@@ -466,6 +596,8 @@ export class CertificatesService {
     ]);
     const lang = await this.certificateLang(tenantId, viewer?.locale);
     const logoData = draft.logoUrl ? await this.fetchLogo(draft.logoUrl) : undefined;
+    const design = this.resolveDesign(tenantId, null, draft.design);
+    const backgroundData = await this.loadBackground(design.backgroundKey);
     return renderCertificatePdf({
       number: 'PREVIEW',
       studentName: CERTIFICATE_COPY[lang].sampleStudent,
@@ -478,6 +610,8 @@ export class CertificatesService {
       tenantName: tenant?.name,
       logoData,
       lang,
+      design,
+      backgroundData,
     });
   }
 
@@ -507,7 +641,7 @@ export class CertificatesService {
   }
 
   async deleteTemplate(tenantId: string, templateId: string) {
-    const t = await this.getTemplate(tenantId, templateId);
+    const t = await this.findTemplate(tenantId, templateId);
     if (t.isDefault) throw new TemplateIsDefaultError();
 
     const inUse = await this.prisma.modCoursesCourse.count({

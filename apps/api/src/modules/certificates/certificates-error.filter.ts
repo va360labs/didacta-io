@@ -21,6 +21,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   TEMPLATE_NAME_TAKEN: HttpStatus.CONFLICT,
   TEMPLATE_IN_USE: HttpStatus.CONFLICT,
   TEMPLATE_IS_DEFAULT: HttpStatus.CONFLICT,
+  TEMPLATE_BACKGROUND_INVALID: HttpStatus.BAD_REQUEST,
 };
 
 @Catch(CertificatesError)
