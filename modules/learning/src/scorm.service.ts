@@ -119,7 +119,7 @@ export class ScormService {
         );
       }
       const key = `${storagePrefix}${relPath}`;
-      const contentType = guessContentType(relPath);
+      const contentType = scormContentType(relPath);
       await this.ctx.storage.upload(key, data, contentType);
     }
 
@@ -396,20 +396,41 @@ function clamp01(n: number): number {
   return n;
 }
 
-function guessContentType(path: string): string {
+/**
+ * El `Content-Type` con el que se sirve un fichero de un paquete, por su
+ * extensión.
+ *
+ * Lo usan las dos vías: al subir (el storage S3 lo guarda con el objeto) y al
+ * servir desde disco (`StorageFileController`, que no guarda metadatos y lo
+ * vuelve a preguntar aquí). Con `X-Content-Type-Options: nosniff` el navegador
+ * NO adivina: un HTML que no sale como `text/html` no se pinta, y un script o
+ * una hoja de estilos con otro tipo se bloquean. Un paquete servido con
+ * `application/octet-stream` es un reproductor en blanco.
+ *
+ * Sin `charset` a propósito: el fichero es de un tercero y trae el suyo
+ * (`<meta charset>`, BOM, `@charset`). Imponer UTF-8 en la cabecera manda
+ * sobre lo que el documento declare y rompe los acentos de un paquete antiguo
+ * en ISO-8859-1.
+ */
+export function scormContentType(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase() ?? '';
   switch (ext) {
     case 'html':
     case 'htm':
-      return 'text/html; charset=utf-8';
+      return 'text/html';
     case 'css':
-      return 'text/css; charset=utf-8';
+      return 'text/css';
     case 'js':
-      return 'application/javascript; charset=utf-8';
+    case 'mjs':
+      return 'text/javascript';
     case 'json':
       return 'application/json';
     case 'xml':
       return 'application/xml';
+    case 'txt':
+      return 'text/plain';
+    case 'vtt':
+      return 'text/vtt';
     case 'png':
       return 'image/png';
     case 'jpg':
@@ -417,14 +438,25 @@ function guessContentType(path: string): string {
       return 'image/jpeg';
     case 'gif':
       return 'image/gif';
+    case 'webp':
+      return 'image/webp';
+    case 'ico':
+      return 'image/x-icon';
     case 'svg':
       return 'image/svg+xml';
     case 'mp4':
+    case 'm4v':
       return 'video/mp4';
     case 'webm':
       return 'video/webm';
     case 'mp3':
       return 'audio/mpeg';
+    case 'm4a':
+      return 'audio/mp4';
+    case 'ogg':
+      return 'audio/ogg';
+    case 'wav':
+      return 'audio/wav';
     case 'pdf':
       return 'application/pdf';
     case 'woff':
@@ -433,6 +465,8 @@ function guessContentType(path: string): string {
       return 'font/woff2';
     case 'ttf':
       return 'font/ttf';
+    case 'otf':
+      return 'font/otf';
     default:
       return 'application/octet-stream';
   }

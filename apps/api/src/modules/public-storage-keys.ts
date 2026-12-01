@@ -53,6 +53,23 @@ export function hasForbiddenSegment(key: string): boolean {
   return key.split('/').some((segment) => segment.length === 0 || segment.startsWith('.'));
 }
 
+/** `scorm/<tenant>/<paquete>/<fichero…>`, con el aula capturada. */
+const SCORM_KEY = /^scorm\/([^/]+)\/[^/]+\/.+$/;
+
+/**
+ * De qué aula es el paquete SCORM al que pertenece esta clave, o `null` si la
+ * clave no es de un paquete.
+ *
+ * El aula va en la propia ruta porque así la escribe `ScormService` al subir
+ * (`scorm/<tenantId>/<packageId>/…`), y esa es la única vía que escribe bajo
+ * `scorm/`: las subidas del editor van a `tenants/<tenant>/uploads/` y las de
+ * los módulos a `mod-uploads/`. Por eso `StorageFileController` puede fiarse
+ * de este tramo para decidir en qué dominio se deja ejecutar un paquete.
+ */
+export function scormPackageTenant(key: string): string | null {
+  return SCORM_KEY.exec(key)?.[1] ?? null;
+}
+
 /**
  * ¿Se puede servir esta clave sin sesión? Recibe la clave ya decodificada (lo
  * que entrega el router, no la URL cruda): así `%2e` y compañía se juzgan por
