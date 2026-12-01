@@ -79,6 +79,19 @@ export class TemplateIsDefaultError extends CertificatesError {
  * ocurre bajo contencion extrema; se lanza para que el outbox reintente el
  * evento en vez de dejar al alumno sin certificado.
  */
+/**
+ * El fondo que se quiere poner a una plantilla no vale: no es una imagen que
+ * se pueda usar, pesa demasiado o no es un fondo subido por esta aula.
+ */
+export class TemplateBackgroundInvalidError extends CertificatesError {
+  constructor() {
+    super(
+      'TEMPLATE_BACKGROUND_INVALID',
+      'La imagen de fondo no es válida. Sube un PNG, JPG o WebP desde el editor de la plantilla.',
+    );
+  }
+}
+
 export class CertificateNumberExhaustedError extends CertificatesError {
   constructor(intentos: number) {
     super(

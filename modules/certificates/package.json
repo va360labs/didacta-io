@@ -14,7 +14,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "assets"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -27,6 +28,7 @@
   "dependencies": {
     "@didacta/core-kernel": "workspace:*",
     "@didacta/database": "workspace:*",
+    "fontkit": "^2.0.4",
     "pdfkit": "^0.16.0",
     "zod": "^4.6.6"
   },
