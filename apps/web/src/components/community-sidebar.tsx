@@ -213,8 +213,24 @@ export function AcademyCard({ data }: { data: SidebarData }) {
           <span className="absolute -bottom-7 left-5 rounded-2xl shadow-md ring-4 ring-surface">
             {wordmark ? (
               <span className="flex h-14 max-w-[180px] items-center rounded-2xl bg-surface px-3">
+                {/*
+                  Alto FIJO y ancho automático, como el logo en el resto de la
+                  app. Con solo topes (`max-h-10 max-w-full`) el tamaño salía
+                  del propio fichero, y un SVG sin `width` ni `height` (solo
+                  `viewBox`) no tiene ninguno: medía 0 × 0 y la píldora, que se
+                  ajusta a su contenido, quedaba en un recuadro blanco vacío.
+                  Con el alto puesto, el ancho sale de su proporción. El tope
+                  de ancho va en píxeles (180 de la píldora menos su relleno):
+                  un porcentaje de una caja que mide lo que su contenido no
+                  resuelve a nada.
+                */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={academy.logoUrl!} alt="" className="max-h-10 max-w-full object-contain" />
+                <img
+                  src={academy.logoUrl!}
+                  alt=""
+                  className="h-10 w-auto max-w-[156px] object-contain"
+                  data-testid="academy-wordmark"
+                />
               </span>
             ) : (
               <AcademyLogo academy={academy} size={56} />
@@ -232,7 +248,12 @@ export function AcademyCard({ data }: { data: SidebarData }) {
         >
           {wordmark ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={academy.logoUrl!} alt="" className="max-h-14 max-w-full object-contain" />
+            <img
+              src={academy.logoUrl!}
+              alt=""
+              className="max-h-14 max-w-full object-contain"
+              data-testid="academy-wordmark"
+            />
           ) : (
             <span className="rounded-2xl shadow-sm">
               <AcademyLogo academy={academy} size={60} />
