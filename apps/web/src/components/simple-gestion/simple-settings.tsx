@@ -21,6 +21,7 @@ import { AcademyAddressCard } from '@/components/admin/academy-address-card';
 import { PublicHomeToggle } from '@/components/admin/public-home-card';
 import { Icon } from '@/components/icon';
 import { RetentionSettingsCard } from '@/components/retention/retention-settings-card';
+import { useModeSwitch } from '@/components/simple-gestion/mode-switch';
 import { ACADEMY_LOCALE_NAMES, ACADEMY_LOCALES, type AcademyLocale } from '@/i18n/config';
 import { academyApi, type Academy } from '@/lib/academy';
 import { authStorage } from '@/lib/auth-storage';
@@ -133,14 +134,10 @@ export function SimpleSettings() {
     }
   }
 
+  // El mismo cambio que la entrada del menú del avatar (`useModeSwitch`).
+  const modeSwitch = useModeSwitch();
   async function fullMode() {
-    if (!confirm(t('modoConfirmar'))) return;
-    try {
-      await simpleModeApi.setEnabled(false);
-      window.location.assign('/admin');
-    } catch {
-      setError(t('error'));
-    }
+    if ((await modeSwitch.switchTo('full')) === 'failed') setError(t('error'));
   }
 
   return (
@@ -305,7 +302,8 @@ export function SimpleSettings() {
         <button
           type="button"
           onClick={() => void fullMode()}
-          className="mt-3 h-10 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text hover:border-border-strong"
+          disabled={modeSwitch.busy}
+          className="mt-3 h-10 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text hover:border-border-strong disabled:opacity-60"
         >
           {t('modoBoton')}
         </button>

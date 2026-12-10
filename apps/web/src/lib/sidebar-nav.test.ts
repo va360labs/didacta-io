@@ -22,6 +22,12 @@ import { describe, it, expect } from 'vitest';
 import type { SidebarGroup } from '@/components/app-sidebar';
 import { buildGroups, buildAdminGroups } from '@/lib/sidebar-nav';
 import { moduleExtensions } from '@/modules';
+import esMonetizacion from '@/i18n/messages/es/adminMonetizacion.json';
+import enMonetizacion from '@/i18n/messages/en/adminMonetizacion.json';
+import ptMonetizacion from '@/i18n/messages/pt/adminMonetizacion.json';
+import esNav from '@/i18n/messages/es/nav.json';
+import enNav from '@/i18n/messages/en/nav.json';
+import ptNav from '@/i18n/messages/pt/nav.json';
 
 /** Grupo de espacios: lo inyecta el Shell desde la API; para el test basta vacío. */
 const ESPACIOS: SidebarGroup = { label: 'Foros', icon: 'hash', collapsible: true, items: [] };
@@ -130,4 +136,68 @@ describe('integridad del árbol de navegación', () => {
     // El resto del grupo sigue igual.
     expect(hrefs(false)).toEqual(hrefs(true).filter((h) => h !== '/admin/domains'));
   });
+});
+
+/**
+ * «Niveles y membresía» (ticket de un creador, dic-2026): los niveles se
+ * diseñan en /admin/membership, pero la entrada se llamaba solo «Membresía» y
+ * en el modo completo no se encontraban. Se RENOMBRA la entrada; nunca una
+ * segunda que lleve al mismo sitio (regla #5 del repo).
+ */
+describe('entrada «Niveles y membresía» del área de administración', () => {
+  const MEMBERSHIP = '/admin/membership';
+  const LABEL = 'Niveles y membresía';
+
+  function itemsTo(groups: SidebarGroup[], href: string) {
+    return groups.flatMap((g) => g.items.filter((i) => i.href === href));
+  }
+
+  it('hay UNA sola entrada a /admin/membership y se llama «Niveles y membresía»', () => {
+    for (const isSuperAdmin of [false, true]) {
+      for (const customDomains of [false, true]) {
+        const items = itemsTo(buildAdminGroups({ isSuperAdmin, customDomains }), MEMBERSHIP);
+        expect(items.map((i) => i.label)).toEqual([LABEL]);
+      }
+    }
+    // El nombre corto de antes ya no está en ningún árbol.
+    const all = [
+      ...buildAdminGroups({ isSuperAdmin: true }),
+      ...buildGroups({
+        isAdminOrFormador: true,
+        isAdmin: true,
+        isSuperAdmin: true,
+        espacios: ESPACIOS,
+      }),
+    ].flatMap((g) => g.items.map((i) => i.label));
+    expect(all).not.toContain('Membresía');
+  });
+
+  it('el menú principal no añade un segundo camino (se llega por «Administración»)', () => {
+    for (const role of ROLES) {
+      const isAdmin = role === 'tenant_admin' || role === 'super_admin';
+      const main = buildGroups({
+        isAdminOrFormador: role !== 'alumno',
+        isAdmin,
+        isSuperAdmin: role === 'super_admin',
+        espacios: ESPACIOS,
+      });
+      expect(itemsTo(main, MEMBERSHIP)).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['es', esNav, esMonetizacion],
+    ['en', enNav, enMonetizacion],
+    ['pt', ptNav, ptMonetizacion],
+  ] as const)(
+    '%s: el rótulo usa el mismo término que el editor de niveles y es el título de la página',
+    (_locale, nav, monetizacion) => {
+      const label = (nav.items as Record<string, string>)[LABEL];
+      expect(label).toBeTruthy();
+      // «Niveles» / «Levels» / «Níveis»: como titula el editor su tarjeta.
+      expect(label.toLowerCase()).toContain(monetizacion.membership.tiers.title.toLowerCase());
+      // El título de /admin/membership dice lo mismo que el menú que lleva a ella.
+      expect(monetizacion.membership.title).toBe(label);
+    },
+  );
 });

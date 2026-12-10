@@ -49,6 +49,7 @@ import { MobileNavDrawer } from '@/components/mobile-nav-drawer';
 import { MobileTabBar } from '@/components/mobile-tab-bar';
 import { SimpleShell } from '@/components/simple-shell/simple-shell';
 import { AppLoadingScreen } from '@/components/page-skeleton';
+import { modeSwitchOffer } from '@/lib/mode-switch';
 import {
   readSimpleModeCache,
   SIMPLE_MODE_CHANGED_EVENT,
@@ -478,6 +479,11 @@ function Shell({
   // después (ni dejar la pantalla en blanco).
   if (simpleMode === null) return <AppLoadingScreen />;
 
+  // Cambio de modo a mano desde el menú del avatar de cualquiera de los dos
+  // armazones (y no solo desde Ajustes): al completo en el sencillo, al
+  // sencillo en el completo; solo a quien administra el aula.
+  const modeSwitch = modeSwitchOffer(simpleMode, session.user.roles);
+
   if (simpleMode) {
     // Modo sencillo: el árbol COMPLETO (principal + administración) alimenta
     // «Más», para que nada se pierda; las pestañas las decide `simple-nav`.
@@ -499,6 +505,7 @@ function Shell({
             fullGroups={fullGroups}
             activeModules={activeModules}
             isAdmin={isAdmin}
+            modeSwitch={modeSwitch}
             onLogout={onLogout}
             banners={banners}
           >
@@ -524,6 +531,7 @@ function Shell({
             onLogout={onLogout}
             onOpenSearch={() => setCmdOpen(true)}
             backLink={isAdminArea ? ADMIN_BACK_LINK : undefined}
+            modeSwitch={modeSwitch}
           />
 
           {/* Drawer de navegación — solo móvil (<lg). Reutiliza el mismo sidebar. */}
@@ -536,6 +544,7 @@ function Shell({
             onLogout={onLogout}
             onOpenSearch={() => setCmdOpen(true)}
             backLink={isAdminArea ? ADMIN_BACK_LINK : undefined}
+            modeSwitch={modeSwitch}
           />
 
           <div className="flex min-w-0 flex-1 flex-col">
