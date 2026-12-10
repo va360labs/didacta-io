@@ -27,6 +27,7 @@ import { useTranslations } from 'next-intl';
 import { AcademyMark } from '@/components/academy-mark';
 import { Icon, type IconName } from '@/components/icon';
 import { authStorage, type StoredSession } from '@/lib/auth-storage';
+import { logoOnDark } from '@/lib/brand-logo';
 import { clearIntendedPath } from '@/lib/post-login-redirect';
 import {
   administraAcademia,
@@ -197,10 +198,12 @@ export function SubscriptionLockScreen({
           style={BRAND_PANEL_STYLE}
         >
           <div className="flex items-center gap-3">
-            {tenant?.logoUrl ? (
+            {tenant && logoOnDark(tenant) ? (
+              // El panel es oscuro, como el de acceso: el logo para fondos
+              // oscuros si el aula lo ha puesto; si no, el de siempre.
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={tenant.logoUrl}
+                src={logoOnDark(tenant)!}
                 alt={tenant.name}
                 className={
                   tenant.logoDisplayMode === 'logo_and_name'
@@ -222,7 +225,7 @@ export function SubscriptionLockScreen({
                 se enseña «Didacta» en lugar del nombre de la academia. */}
             {tenantLoading ? (
               <span aria-hidden="true" className="block h-7 w-40 rounded bg-white/10 lg:h-9" />
-            ) : tenant && (!tenant.logoUrl || tenant.logoDisplayMode === 'logo_and_name') ? (
+            ) : tenant && (!logoOnDark(tenant) || tenant.logoDisplayMode === 'logo_and_name') ? (
               <span className="font-display text-xl font-extrabold tracking-tight lg:text-3xl">
                 {tenant.name}
               </span>

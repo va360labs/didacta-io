@@ -29,6 +29,7 @@ import { authStorage } from '@/lib/auth-storage';
 import { BRAND_REFERENCE_LIGHTNESS, hexToHsl, hslToHex } from '@/lib/color';
 import { apiErrorMessage } from '@/lib/i18n/api-error';
 import { markupOr } from '@/lib/i18n/labels';
+import { logoOnDark } from '@/lib/brand-logo';
 import {
   publishThemeUpdate,
   themingApi,
@@ -74,6 +75,8 @@ interface FormState {
   displayFontFamily: string;
   bodyFontFamily: string;
   logoUrl: string;
+  /** Logo para fondos oscuros (opcional): vacío = sale el de siempre. */
+  logoDarkUrl: string;
   logoDisplayMode: LogoDisplayMode;
   faviconUrl: string;
   customCss: string;
@@ -93,6 +96,7 @@ function themeToForm(t: TenantTheme): FormState {
     displayFontFamily: t.displayFontFamily,
     bodyFontFamily: t.bodyFontFamily,
     logoUrl: t.logoUrl ?? '',
+    logoDarkUrl: t.logoDarkUrl ?? '',
     logoDisplayMode: t.logoDisplayMode ?? 'logo_only',
     faviconUrl: t.faviconUrl ?? '',
     customCss: t.customCss ?? '',
@@ -171,6 +175,7 @@ export default function BrandingPage() {
         displayFontFamily: form.displayFontFamily,
         bodyFontFamily: form.bodyFontFamily,
         logoUrl: form.logoUrl.trim() || null,
+        logoDarkUrl: form.logoDarkUrl.trim() || null,
         logoDisplayMode: form.logoDisplayMode,
         faviconUrl: form.faviconUrl.trim() || null,
         customCss: form.customCss.trim() || null,
@@ -505,6 +510,44 @@ export default function BrandingPage() {
                 />
                 <p className="mt-1 text-xs text-text-subtle">{t('branding.logoUrlHint')}</p>
               </div>
+
+              {/* Logo para fondos oscuros. El aula tiene UN logo y sale sobre
+                  dos fondos: claro (comunidad, catálogo, pago) y oscuro (panel
+                  de acceso, barra lateral). Un logo con el nombre en oscuro no
+                  se lee en el segundo; su versión en blanco desaparece en el
+                  primero. Opcional: sin él, nada cambia. */}
+              <div
+                className="space-y-5 border-t border-border pt-5"
+                data-testid="logo-dark-section"
+              >
+                <LogoUploader
+                  variant="dark"
+                  currentLogoUrl={form.logoDarkUrl}
+                  isUploaded={theme?.logoDarkUploaded ?? false}
+                  onUploaded={(url) => {
+                    setForm((f) => f && { ...f, logoDarkUrl: url });
+                    setTheme((th) => th && { ...th, logoDarkUploaded: true, logoDarkUrl: url });
+                  }}
+                  onRemoved={() => {
+                    setForm((f) => f && { ...f, logoDarkUrl: '' });
+                    setTheme((th) => th && { ...th, logoDarkUploaded: false, logoDarkUrl: null });
+                  }}
+                />
+                <div>
+                  <Label htmlFor="logoDarkUrl">{t('branding.logoDarkUrlLabel')}</Label>
+                  <Input
+                    id="logoDarkUrl"
+                    /* type="text", no "url": mismo motivo que el logo de arriba. */
+                    type="text"
+                    inputMode="url"
+                    placeholder={t('branding.logoUrlPlaceholder')}
+                    value={form.logoDarkUrl}
+                    onChange={(e) => setForm((f) => f && { ...f, logoDarkUrl: e.target.value })}
+                    className="mt-1.5"
+                  />
+                  <p className="mt-1 text-xs text-text-subtle">{t('branding.logoDarkUrlHint')}</p>
+                </div>
+              </div>
               {/* Favicon: subida propia (feedback de onboarding — «no vi la
                   posibilidad de subir el favicon») + la URL externa de siempre
                   como alternativa. */}
@@ -702,6 +745,25 @@ export default function BrandingPage() {
                   </div>
                 )}
               </div>
+              {/* El mismo fondo que el panel de acceso y la barra lateral: aquí
+                  se ve si el logo se lee sobre oscuro, y qué logo sale ahí. */}
+              {logoOnDark(form) ? (
+                <div
+                  className="rounded-lg border border-border p-4"
+                  style={{ backgroundColor: 'var(--sidebar-bg, #0D1B2A)' }}
+                  data-testid="branding-preview-dark"
+                >
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-white/60">
+                    {t('branding.previewDarkLabel')}
+                  </p>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={logoOnDark(form)!}
+                    alt={t('branding.previewDarkLogoAlt')}
+                    className="h-10 max-w-full object-contain"
+                  />
+                </div>
+              ) : null}
               <div
                 className="rounded-lg border border-border p-4"
                 style={{
@@ -806,12 +868,20 @@ function WhiteLabelUpsellCard() {
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
 const MAX_BYTES = 2 * 1024 * 1024;
 
+/**
+ * Subida del logo. `variant="dark"` es el logo para fondos oscuros: la misma
+ * subida (tipos, tamaño, tratamiento), contra su propio endpoint, con sus
+ * textos y con la miniatura sobre el fondo oscuro de verdad —un logo en blanco
+ * sobre gris claro no se vería—.
+ */
 function LogoUploader({
+  variant = 'default',
   currentLogoUrl,
   isUploaded,
   onUploaded,
   onRemoved,
 }: {
+  variant?: 'default' | 'dark';
   currentLogoUrl: string;
   isUploaded: boolean;
   onUploaded: (url: string) => void;
@@ -819,6 +889,7 @@ function LogoUploader({
 }) {
   const t = useTranslations('adminMarca');
   const tErrors = useTranslations('errors');
+  const dark = variant === 'dark';
   const [busy, setBusy] = useState<'upload' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -838,13 +909,13 @@ function LogoUploader({
     try {
       const buf = await file.arrayBuffer();
       const data = bufferToBase64(buf);
-      const updated = await themingApi.uploadLogo(token, {
-        data,
-        filename: file.name,
-        contentType: file.type,
-      });
+      const payload = { data, filename: file.name, contentType: file.type };
+      const updated = dark
+        ? await themingApi.uploadLogoDark(token, payload)
+        : await themingApi.uploadLogo(token, payload);
       publishThemeUpdate(updated);
-      if (updated.logoUrl) onUploaded(updated.logoUrl);
+      const url = dark ? updated.logoDarkUrl : updated.logoUrl;
+      if (url) onUploaded(url);
     } catch (e) {
       setError(e instanceof ApiHttpError ? apiErrorMessage(e, tErrors) : t('branding.uploadError'));
     } finally {
@@ -853,13 +924,15 @@ function LogoUploader({
   }
 
   async function handleRemove() {
-    if (!confirm(t('branding.removeConfirm'))) return;
+    if (!confirm(t(dark ? 'branding.logoDarkRemoveConfirm' : 'branding.removeConfirm'))) return;
     const token = authStorage.getAccessToken();
     if (!token) return;
     setBusy('remove');
     setError(null);
     try {
-      const updated = await themingApi.removeLogo(token);
+      const updated = dark
+        ? await themingApi.removeLogoDark(token)
+        : await themingApi.removeLogo(token);
       publishThemeUpdate(updated);
       onRemoved();
     } catch (e) {
@@ -873,23 +946,35 @@ function LogoUploader({
 
   return (
     <div className="space-y-3">
-      <Label>{t('branding.uploadedLabel')}</Label>
+      <Label>{t(dark ? 'branding.logoDarkLabel' : 'branding.uploadedLabel')}</Label>
+      {dark ? <p className="text-xs text-text-muted">{t('branding.logoDarkHint')}</p> : null}
       {showPreview ? (
-        <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-surface-2 p-4">
+        <div
+          className={
+            dark
+              ? 'flex flex-wrap items-center gap-4 rounded-lg border border-border p-4'
+              : 'flex flex-wrap items-center gap-4 rounded-lg border border-border bg-surface-2 p-4'
+          }
+          style={dark ? { backgroundColor: 'var(--sidebar-bg, #0D1B2A)' } : undefined}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={currentLogoUrl}
-            alt={t('branding.uploadedAlt')}
+            alt={t(dark ? 'branding.logoDarkUploadedAlt' : 'branding.uploadedAlt')}
             className="h-12 max-w-[200px] object-contain"
+            data-testid={dark ? 'logo-dark-preview' : 'logo-preview'}
           />
           <div className="flex flex-1 items-center justify-between gap-2">
-            <p className="text-xs text-text-muted">{t('branding.uploadedHint')}</p>
+            <p className={dark ? 'text-xs text-white/70' : 'text-xs text-text-muted'}>
+              {t(dark ? 'branding.logoDarkUploadedHint' : 'branding.uploadedHint')}
+            </p>
             <Button
               type="button"
-              variant="ghost"
+              variant={dark ? 'secondary' : 'ghost'}
               size="sm"
               onClick={handleRemove}
               disabled={busy !== null}
+              data-testid={dark ? 'logo-dark-remove' : 'logo-remove'}
             >
               {busy === 'remove' ? t('branding.removing') : t('branding.removeButton')}
             </Button>
@@ -908,14 +993,15 @@ function LogoUploader({
           {busy === 'upload'
             ? t('branding.uploading')
             : showPreview
-              ? t('branding.replaceLogo')
-              : t('branding.uploadCta')}
+              ? t(dark ? 'branding.logoDarkReplace' : 'branding.replaceLogo')
+              : t(dark ? 'branding.logoDarkUploadCta' : 'branding.uploadCta')}
         </p>
         <p className="mt-1 text-xs text-text-muted">{t('branding.uploadHint')}</p>
         <input
           type="file"
           accept={ALLOWED_TYPES.join(',')}
           disabled={busy !== null}
+          data-testid={dark ? 'logo-dark-input' : 'logo-input'}
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) void handleUpload(file);

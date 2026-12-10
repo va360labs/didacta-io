@@ -28,6 +28,7 @@ function makePrisma(opts: {
     signinSubheadline?: string | null;
     brandHue: number;
     brandSaturation: number;
+    logoDarkUrl?: string | null;
     faviconUrl?: string | null;
     coverUrl?: string | null;
   } | null;
@@ -116,6 +117,8 @@ describe('SigninContextService', () => {
     // Sin favicon ni portada propios: el web genera los de sus iniciales.
     expect(ctx.faviconUrl).toBeNull();
     expect(ctx.coverUrl).toBeNull();
+    // Ni logo para fondos oscuros: el panel de acceso pinta el de siempre.
+    expect(ctx.logoDarkUrl).toBeNull();
   });
 
   // Primera venta real de Didacta Cloud (14-nov): la entrada presumía de
@@ -148,6 +151,21 @@ describe('SigninContextService', () => {
     expect(ctx.coverUrl).toBe('/api/v1/modules/theming/tenants/t/cover?v=2');
   });
 
+  it('pasa el logo para fondos oscuros, tal cual está guardado (el panel de acceso es oscuro)', async () => {
+    const subido = '/api/v1/modules/theming/tenants/t/logo-dark?v=3';
+    const conLogo = makePrisma({
+      theme: { brandHue: 24, brandSaturation: 90, logoDarkUrl: subido },
+    });
+    expect(
+      (await new SigninContextService(conLogo.prisma, makeLogger()).get(TENANT)).logoDarkUrl,
+    ).toBe(subido);
+    // Control: un aula con marca pero sin esa versión → null, no un valor inventado.
+    const sinLogo = makePrisma({ theme: { brandHue: 24, brandSaturation: 90, logoDarkUrl: null } });
+    expect(
+      (await new SigninContextService(sinLogo.prisma, makeLogger()).get(TENANT)).logoDarkUrl,
+    ).toBeNull();
+  });
+
   it('sin membresía configurada, el login no enlaza /join', async () => {
     const { prisma } = makePrisma({ theme: null, membershipActive: null });
     const service = new SigninContextService(prisma, makeLogger());
@@ -168,6 +186,7 @@ describe('SigninContextService', () => {
       brandHue: 213,
       brandSaturation: 70,
       logoDisplayMode: 'logo_only',
+      logoDarkUrl: null,
       faviconUrl: null,
       coverUrl: null,
       stats: { activeMembers: 0, publishedCourses: 0 },

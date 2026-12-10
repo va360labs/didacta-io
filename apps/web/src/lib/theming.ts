@@ -33,6 +33,13 @@ export interface TenantTheme {
   logoUrl: string | null;
   /** True si el logo se subió al storage del tenant (vs URL externa). */
   logoUploaded: boolean;
+  /**
+   * Logo para fondos oscuros (panel de acceso, barra lateral). null = no hay;
+   * sobre oscuro sale `logoUrl`. Quien pinta sobre oscuro usa `logoOnDark`.
+   */
+  logoDarkUrl: string | null;
+  /** True si el logo para fondos oscuros se subió al storage del tenant. */
+  logoDarkUploaded: boolean;
   logoDisplayMode: LogoDisplayMode;
   faviconUrl: string | null;
   /** True si el favicon se subió al storage del tenant (vs URL externa). */
@@ -58,6 +65,7 @@ export interface TenantTheme {
 
 export interface UpdateThemeInput {
   logoUrl?: string | null;
+  logoDarkUrl?: string | null;
   logoDisplayMode?: LogoDisplayMode;
   faviconUrl?: string | null;
   brandHue?: number;
@@ -98,6 +106,24 @@ export const themingApi = {
   },
   async removeLogo(bearer: string): Promise<TenantTheme> {
     return apiFetch<TenantTheme>('/api/v1/modules/theming/me/logo', { method: 'DELETE' }, bearer);
+  },
+  /** El logo para fondos oscuros: mismo contrato que `uploadLogo`. */
+  async uploadLogoDark(
+    bearer: string,
+    input: { data: string; filename: string; contentType: string },
+  ): Promise<TenantTheme> {
+    return apiFetch<TenantTheme>(
+      '/api/v1/modules/theming/me/logo-dark',
+      { method: 'POST', body: JSON.stringify(input) },
+      bearer,
+    );
+  },
+  async removeLogoDark(bearer: string): Promise<TenantTheme> {
+    return apiFetch<TenantTheme>(
+      '/api/v1/modules/theming/me/logo-dark',
+      { method: 'DELETE' },
+      bearer,
+    );
   },
   async uploadFavicon(
     bearer: string,

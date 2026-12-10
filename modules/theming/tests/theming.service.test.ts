@@ -18,6 +18,7 @@ import {
   FooterHtmlTooLargeError,
   InvalidHueError,
   InvalidSaturationError,
+  LogoNotFoundError,
   LogoTooLargeError,
   SigninCopyTooLongError,
   UnsupportedFaviconTypeError,
@@ -743,5 +744,193 @@ describe('ThemingService — copy de la pantalla de acceso', () => {
     await service.update(tenant, { signinHeadline: 'Mi titular' });
     const after = await service.update(tenant, { brandHue: 24 });
     expect(after.signinHeadline).toBe('Mi titular');
+  });
+});
+
+/**
+ * El logo para fondos oscuros: la segunda versión, opcional, del MISMO logo.
+ * Pasa por la misma subida que el de siempre y vive en sus propias columnas:
+ * poner, cambiar o quitar una versión no toca la otra.
+ */
+describe('ThemingService — logo para fondos oscuros', () => {
+  // Dos PNG 1x1 distintos, para saber cuál devuelve cada endpoint.
+  const pngNormal =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const pngOscuro =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkAAIAAAoAAv/lxKUAAAAASUVORK5CYII=';
+  const normal = { data: pngNormal, filename: 'logo.png', contentType: 'image/png' };
+  const oscuro = { data: pngOscuro, filename: 'logo-blanco.png', contentType: 'image/png' };
+
+  function setup() {
+    const prisma = makeFakePrisma();
+    const storage = makeFakeStorage();
+    const publish = vi.fn(async (_evento: { name: string; data: { variant?: string } }) => {});
+    const ctx = {
+      logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+      storage,
+      eventBus: { publish },
+    } as never;
+    return { service: new ThemingService(prisma as never, ctx), storage, publish };
+  }
+
+  it('un aula sin tocar no tiene: `logoDarkUrl` nulo y nada subido', async () => {
+    const { service } = setup();
+    const snap = await service.getOrCreate(tenant);
+    expect(snap.logoDarkUrl).toBeNull();
+    expect(snap.logoDarkUploaded).toBe(false);
+  });
+
+  it('se sube a su propia key y a su propio endpoint, sin tocar el logo de siempre', async () => {
+    const { service, storage } = setup();
+    const snap = await service.uploadLogo(tenant, oscuro, 'dark');
+
+    expect(snap.logoDarkUploaded).toBe(true);
+    expect(snap.logoDarkUrl).toMatch(
+      /^\/api\/v1\/modules\/theming\/tenants\/[\w-]+\/logo-dark\?v=\d+$/,
+    );
+    expect(storage.blobs.has(`tenants/${tenant}/branding/logo-dark`)).toBe(true);
+    // El de siempre sigue sin existir.
+    expect(snap.logoUrl).toBeNull();
+    expect(snap.logoUploaded).toBe(false);
+    expect(storage.blobs.has(`tenants/${tenant}/branding/logo`)).toBe(false);
+  });
+
+  it('pasa por el mismo tratamiento que el logo: 512 px y PNG', async () => {
+    const { service, storage } = setup();
+    const spy = vi.spyOn(storage, 'uploadImage');
+    await service.uploadLogo(tenant, oscuro, 'dark');
+    expect(spy).toHaveBeenCalledWith(
+      `tenants/${tenant}/branding/logo-dark`,
+      expect.any(Buffer),
+      'image/png',
+      { maxWidth: 512, format: 'png' },
+    );
+  });
+
+  it('las dos versiones conviven y cada una devuelve SU blob', async () => {
+    const { service, storage } = setup();
+    await service.uploadLogo(tenant, normal);
+    const snap = await service.uploadLogo(tenant, oscuro, 'dark');
+
+    expect(snap.logoUploaded).toBe(true);
+    expect(snap.logoDarkUploaded).toBe(true);
+    expect(snap.logoUrl).toMatch(/\/logo\?v=\d+$/);
+    expect(snap.logoDarkUrl).toMatch(/\/logo-dark\?v=\d+$/);
+    expect(storage.blobs.size).toBe(2);
+
+    const blobNormal = await service.getLogoBlob(tenant);
+    const blobOscuro = await service.getLogoBlob(tenant, 'dark');
+    expect(blobNormal.buffer.equals(Buffer.from(pngNormal, 'base64'))).toBe(true);
+    expect(blobOscuro.buffer.equals(Buffer.from(pngOscuro, 'base64'))).toBe(true);
+    expect(blobOscuro.mimeType).toBe('image/png');
+  });
+
+  it('volver a subirlo reemplaza solo el suyo', async () => {
+    const { service, storage } = setup();
+    await service.uploadLogo(tenant, normal);
+    await service.uploadLogo(tenant, oscuro, 'dark');
+    await service.uploadLogo(tenant, normal, 'dark');
+
+    expect(storage.calls.delete).toBe(1);
+    expect(storage.blobs.size).toBe(2);
+    const blobOscuro = await service.getLogoBlob(tenant, 'dark');
+    expect(blobOscuro.buffer.equals(Buffer.from(pngNormal, 'base64'))).toBe(true);
+    // El de siempre, intacto.
+    const blobNormal = await service.getLogoBlob(tenant);
+    expect(blobNormal.buffer.equals(Buffer.from(pngNormal, 'base64'))).toBe(true);
+  });
+
+  it('pedirlo sin tenerlo es «no encontrado», aunque haya logo de siempre', async () => {
+    // El respaldo al logo de siempre lo decide quien pinta, no este endpoint:
+    // si lo sirviera él, la web no sabría que el aula no tiene versión oscura.
+    const { service } = setup();
+    await service.uploadLogo(tenant, normal);
+    await expect(service.getLogoBlob(tenant, 'dark')).rejects.toBeInstanceOf(LogoNotFoundError);
+    // Control: el de siempre sí está.
+    await expect(service.getLogoBlob(tenant)).resolves.toMatchObject({ mimeType: 'image/png' });
+  });
+
+  it('quitarlo borra su blob y sus columnas, y deja el logo de siempre', async () => {
+    const { service, storage } = setup();
+    await service.uploadLogo(tenant, normal);
+    await service.uploadLogo(tenant, oscuro, 'dark');
+
+    const snap = await service.removeLogo(tenant, 'dark');
+    expect(snap.logoDarkUrl).toBeNull();
+    expect(snap.logoDarkUploaded).toBe(false);
+    expect(snap.logoUploaded).toBe(true);
+    expect(storage.blobs.has(`tenants/${tenant}/branding/logo-dark`)).toBe(false);
+    expect(storage.blobs.has(`tenants/${tenant}/branding/logo`)).toBe(true);
+  });
+
+  it('quitar el logo de siempre NO quita el de fondos oscuros', async () => {
+    const { service, storage } = setup();
+    await service.uploadLogo(tenant, normal);
+    await service.uploadLogo(tenant, oscuro, 'dark');
+
+    const snap = await service.removeLogo(tenant);
+    expect(snap.logoUrl).toBeNull();
+    expect(snap.logoDarkUploaded).toBe(true);
+    expect(snap.logoDarkUrl).toMatch(/\/logo-dark\?v=\d+$/);
+    expect(storage.blobs.has(`tenants/${tenant}/branding/logo-dark`)).toBe(true);
+  });
+
+  it('restablecer la marca se lleva los dos', async () => {
+    const { service, storage } = setup();
+    await service.uploadLogo(tenant, normal);
+    await service.uploadLogo(tenant, oscuro, 'dark');
+
+    const snap = await service.reset(tenant);
+    expect(snap.logoUrl).toBeNull();
+    expect(snap.logoDarkUrl).toBeNull();
+    expect(snap.logoDarkUploaded).toBe(false);
+    expect(storage.blobs.size).toBe(0);
+  });
+
+  it('también vale por URL, como el logo: se guarda, se limpia con null y no se toca si no se menciona', async () => {
+    const { service } = setup();
+    const puesto = await service.update(tenant, {
+      logoDarkUrl: 'https://cdn.example.com/logo-blanco.svg',
+    });
+    expect(puesto.logoDarkUrl).toBe('https://cdn.example.com/logo-blanco.svg');
+    // Por URL no hay nada en storage.
+    expect(puesto.logoDarkUploaded).toBe(false);
+
+    const sinTocar = await service.update(tenant, { brandHue: 24 });
+    expect(sinTocar.logoDarkUrl).toBe('https://cdn.example.com/logo-blanco.svg');
+
+    const limpio = await service.update(tenant, { logoDarkUrl: null });
+    expect(limpio.logoDarkUrl).toBeNull();
+  });
+
+  it('cambiar el modo de presentación no depende de la versión: es uno para las dos', async () => {
+    const { service } = setup();
+    await service.uploadLogo(tenant, oscuro, 'dark');
+    const snap = await service.update(tenant, { logoDisplayMode: 'logo_and_name' });
+    expect(snap.logoDisplayMode).toBe('logo_and_name');
+    expect(snap.logoDarkUploaded).toBe(true);
+  });
+
+  it('mismas reglas de subida que el logo: tipo, vacío y tamaño', async () => {
+    const { service, storage } = setup();
+    await expect(
+      service.uploadLogo(tenant, { ...oscuro, contentType: 'image/gif' }, 'dark'),
+    ).rejects.toBeInstanceOf(UnsupportedLogoTypeError);
+    await expect(
+      service.uploadLogo(tenant, { ...oscuro, data: '' }, 'dark'),
+    ).rejects.toBeInstanceOf(EmptyLogoError);
+    const enorme = Buffer.alloc(MAX_LOGO_BYTES + 1, 1).toString('base64');
+    await expect(
+      service.uploadLogo(tenant, { ...oscuro, data: enorme }, 'dark'),
+    ).rejects.toBeInstanceOf(LogoTooLargeError);
+    expect(storage.blobs.size).toBe(0);
+  });
+
+  it('el evento de subida dice qué versión es', async () => {
+    const { service, publish } = setup();
+    await service.uploadLogo(tenant, normal);
+    await service.uploadLogo(tenant, oscuro, 'dark');
+    const versiones = publish.mock.calls.map(([evento]) => evento.data.variant);
+    expect(versiones).toEqual(['default', 'dark']);
   });
 });

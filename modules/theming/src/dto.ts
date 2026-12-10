@@ -119,6 +119,8 @@ export const socialLinkSchema = z
 export const updateThemeSchema = z
   .object({
     logoUrl: safeImageUrl.nullable().optional(),
+    // Logo para fondos oscuros: misma regla que `logoUrl`. null = sin él.
+    logoDarkUrl: safeImageUrl.nullable().optional(),
     logoDisplayMode: z.enum(LOGO_DISPLAY_MODES).optional(),
     faviconUrl: safeImageUrl.nullable().optional(),
     brandHue: z.number().int().min(0).max(360).optional(),
@@ -144,6 +146,17 @@ export const ALLOWED_LOGO_MIME_TYPES = [
   'image/svg+xml',
   'image/webp',
 ] as const;
+
+/**
+ * Las dos versiones del logo de un aula. Son el MISMO logo para dos fondos:
+ *  - `default`: el de siempre, para fondos claros (comunidad, catálogo, ficha
+ *    de venta, pago, correos).
+ *  - `dark`: opcional, para fondos oscuros (panel de las pantallas de acceso,
+ *    barra lateral). Sin él, ahí sale el `default`.
+ * Comparten tipos, tamaño máximo, tratamiento y modo de presentación.
+ */
+export const LOGO_VARIANTS = ['default', 'dark'] as const;
+export type LogoVariant = (typeof LOGO_VARIANTS)[number];
 
 /** 2 MB máximo. Un logo serio rara vez pasa de 200 KB. */
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
@@ -211,6 +224,13 @@ export interface ThemeSnapshot {
   logoUrl: string | null;
   /** True si el logo actual fue subido por el uploader del panel. */
   logoUploaded: boolean;
+  /**
+   * Logo para fondos OSCUROS (panel de acceso, barra lateral). null = no hay:
+   * quien pinta sobre oscuro usa `logoUrl`, como siempre.
+   */
+  logoDarkUrl: string | null;
+  /** True si el logo para fondos oscuros se subió por el uploader del panel. */
+  logoDarkUploaded: boolean;
   /** Cómo se presenta la marca: solo el logo, o logo compacto + nombre. */
   logoDisplayMode: LogoDisplayMode;
   faviconUrl: string | null;
