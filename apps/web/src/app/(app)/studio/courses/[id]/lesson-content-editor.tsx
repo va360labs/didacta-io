@@ -29,6 +29,7 @@ import { assessmentsApi } from '@/modules/assessments';
 import { coursesApi, type CourseLesson, type LessonType } from '@/lib/courses';
 import { scormApi, type ScormPackageMetadata } from '@/lib/scorm';
 import { normalizeTranscript } from '@/lib/transcript';
+import { textLessonContent, textLessonEditorHtml } from '@/lib/lesson-text';
 
 /** ISO → valor de `<input type="datetime-local">` en hora LOCAL (YYYY-MM-DDTHH:mm). */
 function isoToLocalInput(iso: string): string {
@@ -79,7 +80,9 @@ export function LessonContentEditor({
     typeof content['transcript'] === 'string' ? content['transcript'] : '',
   );
   const [transcriptAviso, setTranscriptAviso] = useState<string | null>(null);
-  const [text, setText] = useState(typeof content['text'] === 'string' ? content['text'] : '');
+  // Lección de texto: editor visual (formato, enlaces, imágenes). Las antiguas,
+  // en texto plano, se convierten al abrirlas (`lesson-text.ts`).
+  const [richText, setRichText] = useState(() => textLessonEditorHtml(content));
   const [quizId, setQuizId] = useState(
     typeof content['quizId'] === 'string' ? content['quizId'] : '',
   );
@@ -103,7 +106,7 @@ export function LessonContentEditor({
       case 'HTML':
         return { html };
       case 'TEXT':
-        return { text };
+        return textLessonContent(content, richText);
       case 'QUIZ':
         return { quizId };
       case 'SCORM':
@@ -312,13 +315,13 @@ export function LessonContentEditor({
       {lesson.type === 'TEXT' && (
         <div className="space-y-1.5">
           <Label htmlFor={`text-${lesson.id}`}>{t('textLabel')}</Label>
-          <Textarea
-            id={`text-${lesson.id}`}
-            rows={8}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+          <RichTextEditor
+            value={richText}
+            onChange={setRichText}
+            ariaLabel={t('textLabel')}
             placeholder={t('textPlaceholder')}
           />
+          <p className="text-xs text-text-subtle">{t('textHelp')}</p>
         </div>
       )}
 

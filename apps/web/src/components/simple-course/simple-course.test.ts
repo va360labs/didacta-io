@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseAmount, saleState, suggestCurrency } from '@/lib/simple-mode';
-import { lessonReady } from './simple-course-editor';
+import { editableInSimpleMode, lessonReady, simpleLessonContent } from './simple-course-editor';
 import { toSlug } from './slug';
 
 describe('editor de curso sencillo', () => {
@@ -20,6 +20,59 @@ describe('editor de curso sencillo', () => {
     expect(lessonReady({ type: 'TEXT', content: { text: 'Hola' } })).toBe(true);
     expect(lessonReady({ type: 'VIDEO', content: { videoUrl: 'https://vimeo.com/1' } })).toBe(true);
     expect(lessonReady({ type: 'PDF', content: { pdfUrl: '' } })).toBe(false);
+  });
+});
+
+describe('guardar desde el editor sencillo no borra lo que se hizo en el completo', () => {
+  const vacio = { html: '', videoUrl: '', pdfUrl: '' };
+
+  it('vídeo: cambia el vídeo y conserva el complemento, los recursos y la transcripción', () => {
+    const antes = {
+      videoUrl: 'https://vimeo.com/1',
+      html: '<p>Apuntes</p>',
+      resources: '00:10 - Intro',
+      transcript: 'Hola',
+    };
+    expect(
+      simpleLessonContent('VIDEO', antes, { ...vacio, videoUrl: 'https://vimeo.com/2' }),
+    ).toEqual({ ...antes, videoUrl: 'https://vimeo.com/2' });
+  });
+
+  it('archivo: cambia el PDF y conserva lo demás', () => {
+    expect(
+      simpleLessonContent(
+        'PDF',
+        { pdfUrl: '/a.pdf', text: 'extraído' },
+        { ...vacio, pdfUrl: '/b.pdf' },
+      ),
+    ).toEqual({ pdfUrl: '/b.pdf', text: 'extraído' });
+  });
+
+  it('texto: se guarda como HTML y el texto antiguo deja de mandar', () => {
+    expect(
+      simpleLessonContent('TEXT', { text: 'viejo', extra: 1 }, { ...vacio, html: '<p>nuevo</p>' }),
+    ).toEqual({ extra: 1, html: '<p>nuevo</p>' });
+  });
+
+  it('una lección nueva no arrastra nada', () => {
+    expect(
+      simpleLessonContent('VIDEO', undefined, { ...vacio, videoUrl: 'https://x.org/v' }),
+    ).toEqual({
+      videoUrl: 'https://x.org/v',
+    });
+  });
+
+  it('las páginas HTML y los SCORM no se editan aquí (antes se abrían como texto vacío)', () => {
+    expect(editableInSimpleMode('HTML')).toBe(false);
+    expect(editableInSimpleMode('SCORM')).toBe(false);
+    expect(editableInSimpleMode('TEXT')).toBe(true);
+    expect(editableInSimpleMode('VIDEO')).toBe(true);
+    expect(editableInSimpleMode('PDF')).toBe(true);
+  });
+
+  it('una lección de texto del editor visual está lista; vacía, no', () => {
+    expect(lessonReady({ type: 'TEXT', content: { html: '<p>Hola</p>' } })).toBe(true);
+    expect(lessonReady({ type: 'TEXT', content: { html: '' } })).toBe(false);
   });
 });
 

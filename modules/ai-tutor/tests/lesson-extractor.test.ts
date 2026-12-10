@@ -21,6 +21,27 @@ describe('extractLessonText (LMS-90.C)', () => {
     expect(r.text).toContain('Contenido en body.');
   });
 
+  it('TEXT del editor visual (html) → texto sin etiquetas, para que el tutor IA la lea', () => {
+    const r = extractLessonText({
+      type: 'TEXT',
+      title: 'Imágenes',
+      content: {
+        html: '<h2>Paso 1</h2><p>Abre <a href="https://x.org">la guía</a> &amp; mira:</p><p><img src="/api/v1/storage/file/a.webp" alt="captura"></p>',
+      },
+    });
+    expect(r.text).toContain('# Imágenes');
+    expect(r.text).toContain('Paso 1');
+    expect(r.text).toContain('la guía');
+    expect(r.text).not.toContain('<');
+    expect(r.skipReason).toBeUndefined();
+  });
+
+  it('TEXT con html vacío (solo una imagen o `<p></p>`) → skip con razón', () => {
+    const r = extractLessonText({ type: 'TEXT', title: 'T', content: { html: '<p></p>' } });
+    expect(r.text).toBe('');
+    expect(r.skipReason).toContain('TEXT lesson sin campo');
+  });
+
   it('TEXT sin texto → skip con razón', () => {
     const r = extractLessonText({ type: 'TEXT', title: 'T', content: {} });
     expect(r.text).toBe('');

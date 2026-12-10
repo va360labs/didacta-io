@@ -8,7 +8,8 @@
 import { SimpleCourseEditor } from '@/components/simple-course/simple-course-editor';
 import { useSimpleMode } from '@/lib/simple-mode';
 import dynamic from 'next/dynamic';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
+import { queryParam } from '@/lib/legacy-routes';
 import { useEffect, useState } from 'react';
 import { InvitationsPanel } from './invitations-panel';
 import { DripPanel } from './drip-panel';
@@ -29,12 +30,20 @@ import { ApiHttpError } from '@/lib/api-client';
 import { apiErrorMessage } from '@/lib/i18n/api-error';
 import { coursesApi, type CourseDetail } from '@/lib/courses';
 
-/** En modo sencillo, el editor sencillo (título y lecciones); si no, el de siempre. */
+/**
+ * En modo sencillo, el editor sencillo (título y lecciones); si no, el de
+ * siempre. `?full=1` abre el completo también en modo sencillo, como en
+ * Membresía y Cobros: lo usa el aviso de las lecciones HTML o SCORM, que el
+ * editor sencillo no sabe editar.
+ */
 export default function CourseEditorPage() {
   const simple = useSimpleMode();
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   if (simple === null) return null;
-  if (simple && params?.id) return <SimpleCourseEditor courseId={params.id} />;
+  if (simple && params?.id && queryParam(searchParams, 'full') !== '1') {
+    return <SimpleCourseEditor courseId={params.id} />;
+  }
   return <CourseEditorCompleto />;
 }
 
