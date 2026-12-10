@@ -57,6 +57,13 @@ export interface SigninBrandingContext {
    */
   logoDisplayMode: 'logo_only' | 'logo_and_name';
   /**
+   * Logo para fondos oscuros (mod.theming), tal cual se guarda (absoluto o
+   * relativo a la API del mismo dominio). El panel de marca de las pantallas
+   * de acceso es oscuro: si el aula lo ha puesto, es el que se pinta ahí.
+   * NULL = no lo tiene, y sale el logo de siempre.
+   */
+  logoDarkUrl: string | null;
+  /**
    * Favicon y portada propios (mod.theming), tal cual se guardan (absolutos o
    * relativos a la API del mismo dominio). Con ellos el web sirve el favicon y
    * la vista previa en redes del aula; sin ellos genera los de sus iniciales.
@@ -82,6 +89,7 @@ const EMPTY: SigninBrandingContext = {
   brandHue: DEFAULT_BRAND_HUE,
   brandSaturation: DEFAULT_BRAND_SATURATION,
   logoDisplayMode: 'logo_only',
+  logoDarkUrl: null,
   faviconUrl: null,
   coverUrl: null,
   stats: { activeMembers: 0, publishedCourses: 0 },
@@ -110,6 +118,7 @@ export class SigninContextService {
             brandHue: true,
             brandSaturation: true,
             logoDisplayMode: true,
+            logoDarkUrl: true,
             faviconUrl: true,
             coverUrl: true,
           },
@@ -136,6 +145,7 @@ export class SigninContextService {
         brandHue: theme?.brandHue ?? DEFAULT_BRAND_HUE,
         brandSaturation: theme?.brandSaturation ?? DEFAULT_BRAND_SATURATION,
         logoDisplayMode: theme?.logoDisplayMode === 'logo_and_name' ? 'logo_and_name' : 'logo_only',
+        logoDarkUrl: theme?.logoDarkUrl ?? null,
         faviconUrl: theme?.faviconUrl ?? null,
         coverUrl: theme?.coverUrl ?? null,
         // Sin alumnos suficientes no se enseña ninguna de las dos cifras.

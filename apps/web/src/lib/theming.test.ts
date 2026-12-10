@@ -6,6 +6,8 @@ function makeTheme(overrides: Partial<TenantTheme> = {}): TenantTheme {
     tenantId: 'tenant-1',
     logoUrl: null,
     logoUploaded: false,
+    logoDarkUrl: null,
+    logoDarkUploaded: false,
     logoDisplayMode: 'logo_only',
     faviconUrl: null,
     faviconUploaded: false,

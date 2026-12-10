@@ -27,6 +27,7 @@ import {
   uploadCoverSchema,
   uploadFaviconSchema,
   uploadLogoSchema,
+  type LogoVariant,
   type UpdateThemeDto,
   type UploadCoverDto,
   type UploadFaviconDto,
@@ -170,6 +171,45 @@ export class ThemingController {
     return removed;
   }
 
+  @Post('me/logo-dark')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Sube el logo para fondos OSCUROS (PNG/JPG/SVG/WebP, max 2 MB): la versión en claro de la marca, que se usa en el panel de las pantallas de acceso y en la barra lateral. Opcional: sin él, ahí sale el logo de siempre. Solo administradores.',
+  })
+  async uploadLogoDark(
+    @CurrentUser() user: SessionClaims | undefined,
+    @Body(new ZodValidationPipe(uploadLogoSchema)) dto: UploadLogoDto,
+  ) {
+    if (!user) throw new UnauthorizedException();
+    if (!user.roles.some((r) => ADMIN_ROLES.has(r))) {
+      throw new ForbiddenException({
+        message: 'Solo administradores pueden subir el logo.',
+        code: 'THEMING_LOGO_UPLOAD_FORBIDDEN',
+      });
+    }
+    // Sin `paymentsBranding`: la cuenta de cobros lleva el logo de siempre
+    // (recibos y extractos van sobre blanco).
+    return this.registry.getThemingService().uploadLogo(user.tenantId, dto, 'dark');
+  }
+
+  @Delete('me/logo-dark')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Elimina el logo para fondos oscuros (blob + columnas): el panel de acceso y la barra lateral vuelven al logo de siempre. Solo administradores.',
+  })
+  async removeLogoDark(@CurrentUser() user: SessionClaims | undefined) {
+    if (!user) throw new UnauthorizedException();
+    if (!user.roles.some((r) => ADMIN_ROLES.has(r))) {
+      throw new ForbiddenException({
+        message: 'Solo administradores pueden eliminar el logo.',
+        code: 'THEMING_LOGO_DELETE_FORBIDDEN',
+      });
+    }
+    return this.registry.getThemingService().removeLogo(user.tenantId, 'dark');
+  }
+
   @Get('tenants/:tenantId/logo')
   @Public()
   @ApiOperation({
@@ -180,11 +220,28 @@ export class ThemingController {
     @Param('tenantId') tenantId: string,
     @Res({ passthrough: false }) reply: FastifyReply,
   ) {
+    return this.sendLogo(tenantId, 'default', reply);
+  }
+
+  @Get('tenants/:tenantId/logo-dark')
+  @Public()
+  @ApiOperation({
+    summary:
+      'Sirve el logo para fondos oscuros del tenant. Público por lo mismo que el logo. 404 si el aula no ha subido uno: no cae al logo de siempre (eso lo decide quien pinta).',
+  })
+  async getPublicLogoDark(
+    @Param('tenantId') tenantId: string,
+    @Res({ passthrough: false }) reply: FastifyReply,
+  ) {
+    return this.sendLogo(tenantId, 'dark', reply);
+  }
+
+  private async sendLogo(tenantId: string, variant: LogoVariant, reply: FastifyReply) {
     try {
       // RLS F2: ruta @Public sin ALS del middleware — el tenant viene en el
       // path y el blob se lee bajo su contexto.
       const { buffer, mimeType } = await runAsTenant(tenantId, () =>
-        this.registry.getThemingService().getLogoBlob(tenantId),
+        this.registry.getThemingService().getLogoBlob(tenantId, variant),
       );
       void reply
         .header('Content-Type', mimeType)

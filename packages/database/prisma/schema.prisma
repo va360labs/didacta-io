@@ -1870,6 +1870,13 @@ model ModThemingTenantTheme {
   /// horizontales con wordmark); 'logo_and_name' = logo compacto + nombre en
   /// texto (isotipos cuadrados). Default = el comportamiento previo del shell.
   logoDisplayMode   String  @default("logo_only") @map("logo_display_mode")
+  /// Logo para fondos OSCUROS (panel de las pantallas de acceso, barra
+  /// lateral): la versión en claro de la misma marca. Opcional: NULL = ahí
+  /// sale `logoUrl`, como siempre. Mismas tres columnas y mismo significado
+  /// que el logo principal (URL pública, key en storage si se subió, MIME).
+  logoDarkUrl        String? @map("logo_dark_url")
+  logoDarkStorageKey String? @map("logo_dark_storage_key")
+  logoDarkMimeType   String? @map("logo_dark_mime_type")
   /// URL del favicon (suele ser cuadrado, 32x32 o 512x512 para PWA).
   /// Si `faviconStorageKey` está set, apunta al endpoint público del backend;
   /// si no, puede ser una URL externa pegada por el admin.

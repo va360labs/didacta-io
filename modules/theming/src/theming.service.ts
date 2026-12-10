@@ -23,6 +23,7 @@ import {
   MAX_SIGNIN_HEADLINE_CHARS,
   MAX_SIGNIN_SUBHEADLINE_CHARS,
   type LogoDisplayMode,
+  type LogoVariant,
   type ThemeSnapshot,
   type UpdateThemeDto,
 } from './dto.js';
@@ -70,6 +71,61 @@ const FORBIDDEN_CSS_PATTERNS = [
   /<script/i,
 ];
 
+/**
+ * Cómo se llama cada versión del logo en storage y en la URL pública:
+ * `tenants/<aula>/branding/<slug>` y `/modules/theming/tenants/<aula>/<slug>`.
+ */
+const LOGO_SLUG: Readonly<Record<LogoVariant, string>> = { default: 'logo', dark: 'logo-dark' };
+
+/** Las tres columnas de una versión del logo. */
+interface LogoColumns {
+  url: string | null;
+  storageKey: string | null;
+  mimeType: string | null;
+}
+
+/**
+ * Lee de la fila las columnas de una versión del logo. Las del logo para
+ * fondos oscuros son opcionales en el tipo: una fila de antes de su migración
+ * (o un doble de test) no las trae, y eso es «no hay».
+ */
+function logoOf(
+  row: {
+    logoUrl: string | null;
+    logoStorageKey: string | null;
+    logoMimeType?: string | null;
+    logoDarkUrl?: string | null;
+    logoDarkStorageKey?: string | null;
+    logoDarkMimeType?: string | null;
+  },
+  variant: LogoVariant,
+): LogoColumns {
+  return variant === 'dark'
+    ? {
+        url: row.logoDarkUrl ?? null,
+        storageKey: row.logoDarkStorageKey ?? null,
+        mimeType: row.logoDarkMimeType ?? null,
+      }
+    : {
+        url: row.logoUrl,
+        storageKey: row.logoStorageKey,
+        mimeType: row.logoMimeType ?? null,
+      };
+}
+
+/** Las columnas de una versión del logo, con el nombre con el que se escriben. */
+function logoData(variant: LogoVariant, value: LogoColumns) {
+  return variant === 'dark'
+    ? {
+        logoDarkUrl: value.url,
+        logoDarkStorageKey: value.storageKey,
+        logoDarkMimeType: value.mimeType,
+      }
+    : { logoUrl: value.url, logoStorageKey: value.storageKey, logoMimeType: value.mimeType };
+}
+
+const NO_LOGO: LogoColumns = { url: null, storageKey: null, mimeType: null };
+
 export class ThemingService {
   constructor(
     private readonly prisma: PrismaClient,
@@ -114,6 +170,7 @@ export class ThemingService {
       where: { tenantId },
       data: {
         ...(dto.logoUrl !== undefined ? { logoUrl: dto.logoUrl } : {}),
+        ...(dto.logoDarkUrl !== undefined ? { logoDarkUrl: dto.logoDarkUrl } : {}),
         ...(dto.logoDisplayMode !== undefined ? { logoDisplayMode: dto.logoDisplayMode } : {}),
         ...(dto.faviconUrl !== undefined ? { faviconUrl: dto.faviconUrl } : {}),
         ...(dto.brandHue !== undefined ? { brandHue: dto.brandHue } : {}),
@@ -154,6 +211,11 @@ export class ThemingService {
     if (current.logoUploaded) {
       await this.deleteLogoBlob(tenantId);
     }
+    if (current.logoDarkUploaded) {
+      await this.deleteLogoBlob(tenantId, 'dark').catch(() => {
+        // Best-effort, igual que el favicon.
+      });
+    }
     if (current.faviconUploaded) {
       await this.deleteFaviconBlob(tenantId).catch(() => {
         // Best-effort: si el blob ya no existe en storage, seguimos.
@@ -170,6 +232,9 @@ export class ThemingService {
         logoUrl: null,
         logoStorageKey: null,
         logoMimeType: null,
+        logoDarkUrl: null,
+        logoDarkStorageKey: null,
+        logoDarkMimeType: null,
         logoDisplayMode: DEFAULT_LOGO_DISPLAY_MODE,
         faviconUrl: null,
         faviconStorageKey: null,
@@ -198,18 +263,24 @@ export class ThemingService {
    * subido previamente, lo borra primero del storage para no acumular blobs
    * huérfanos.
    *
+   * `variant` dice cuál de las dos versiones: `default` (la de siempre) o
+   * `dark` (la de fondos oscuros). Son el mismo logo para dos fondos, así que
+   * pasan por lo mismo y solo cambian la key, la URL y las columnas. Subir una
+   * no toca la otra.
+   *
    * Garantías:
-   * - El blob entra en `tenants/{tenantId}/branding/logo` (key estable). Como
-   *   el endpoint público sirve por tenantId y añade `?v=updatedAt`, el cache
-   *   se invalida solo al subir uno nuevo.
+   * - El blob entra en `tenants/{tenantId}/branding/logo` (o `…/logo-dark`),
+   *   una key estable. Como el endpoint público sirve por tenantId y añade
+   *   `?v=…`, el cache se invalida solo al subir uno nuevo.
    * - Tipos MIME validados contra whitelist (`ALLOWED_LOGO_MIME_TYPES`).
    * - Tamaño validado (`MAX_LOGO_BYTES`).
-   * - `logoUrl` se setea a un endpoint relativo del backend para que el front
+   * - La URL se setea a un endpoint relativo del backend para que el front
    *   pueda renderizarlo sin presigning recurrente.
    */
   async uploadLogo(
     tenantId: string,
     input: { data: string; filename: string; contentType: string },
+    variant: LogoVariant = 'default',
   ): Promise<ThemeSnapshot> {
     if (!ALLOWED_LOGO_MIME_TYPES.includes(input.contentType as never)) {
       throw new UnsupportedLogoTypeError(input.contentType, ALLOWED_LOGO_MIME_TYPES);
@@ -227,8 +298,8 @@ export class ThemingService {
     }
 
     const current = await this.getOrCreate(tenantId);
-    if (current.logoUploaded) {
-      await this.deleteLogoBlob(tenantId).catch(() => {
+    if (variant === 'dark' ? current.logoDarkUploaded : current.logoUploaded) {
+      await this.deleteLogoBlob(tenantId, variant).catch(() => {
         // Best-effort: si el blob anterior ya no existe en storage, seguimos.
       });
     }
@@ -245,40 +316,44 @@ export class ThemingService {
     // se pinta con el RGB que hay debajo. PNG lo pinta cualquier cliente, con
     // transparencia y sin halos alrededor del texto. Un SVG no es optimizable y
     // el core lo guarda intacto, que es justo lo que queremos con un vector.
-    const requestedKey = `tenants/${tenantId}/branding/logo`;
+    // (El de fondos oscuros no viaja en correos —van sobre blanco—, pero sale
+    // igual: una sola forma de tratar un logo.)
+    const slug = LOGO_SLUG[variant];
+    const requestedKey = `tenants/${tenantId}/branding/${slug}`;
     const stored = await this.ctx.storage.uploadImage(requestedKey, buffer, input.contentType, {
       maxWidth: 512,
       format: 'png',
     });
 
     // Cache-buster basado en timestamp para que el browser refresque al cambiar.
-    const publicUrl = `/api/v1/modules/theming/tenants/${tenantId}/logo?v=${Date.now()}`;
+    const publicUrl = `/api/v1/modules/theming/tenants/${tenantId}/${slug}?v=${Date.now()}`;
 
     const updated = await this.prisma.modThemingTenantTheme.update({
       where: { tenantId },
-      data: {
-        logoUrl: publicUrl,
-        // La key y el MIME son los REALES que devolvió el core: al recomprimir a
-        // WebP cambia la extensión, y el endpoint público sirve por esta key con
-        // este content-type. Persistir lo pedido serviría el blob equivocado.
-        logoStorageKey: stored.key,
-        logoMimeType: stored.contentType,
-      },
+      // La key y el MIME son los REALES que devolvió el core: al recomprimir
+      // cambia la extensión, y el endpoint público sirve por esta key con este
+      // content-type. Persistir lo pedido serviría el blob equivocado.
+      data: logoData(variant, {
+        url: publicUrl,
+        storageKey: stored.key,
+        mimeType: stored.contentType,
+      }),
     });
 
     await this.ctx.eventBus.publish({
       name: 'theming.logo.uploaded',
       version: 1,
-      data: { tenantId, contentType: input.contentType, size: buffer.length },
+      data: { tenantId, contentType: input.contentType, size: buffer.length, variant },
       metadata: {
         tenantId,
         timestamp: new Date().toISOString(),
-        traceId: `${tenantId}:logo:${Date.now()}`,
-        idempotencyKey: `theming.logo.uploaded:${tenantId}:${Date.now()}`,
+        traceId: `${tenantId}:${slug}:${Date.now()}`,
+        idempotencyKey: `theming.logo.uploaded:${tenantId}:${slug}:${Date.now()}`,
       },
     });
     this.ctx.logger.info('mod.theming: logo uploaded', {
       tenantId,
+      variant,
       size: stored.size,
       originalSize: buffer.length,
       contentType: stored.contentType,
@@ -289,50 +364,54 @@ export class ThemingService {
   }
 
   /**
-   * Devuelve el blob del logo del tenant para servir desde el endpoint
-   * público. Lanza `LogoNotFoundError` si no hay logo subido (puede haber
-   * `logoUrl` apuntando a una URL externa, en cuyo caso este método no aplica).
+   * Devuelve el blob de una versión del logo para servir desde el endpoint
+   * público. Lanza `LogoNotFoundError` si esa versión no está subida (puede
+   * haber una URL externa, en cuyo caso este método no aplica). No hay
+   * respaldo entre versiones: pedir la de fondos oscuros sin tenerla es un 404,
+   * y es quien pinta el que decide usar la de siempre.
    */
-  async getLogoBlob(tenantId: string): Promise<{ buffer: Buffer; mimeType: string }> {
+  async getLogoBlob(
+    tenantId: string,
+    variant: LogoVariant = 'default',
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
     const theme = await this.prisma.modThemingTenantTheme.findUnique({
       where: { tenantId },
     });
-    if (!theme || !theme.logoStorageKey || !theme.logoMimeType) {
+    const logo = theme ? logoOf(theme, variant) : NO_LOGO;
+    if (!logo.storageKey || !logo.mimeType) {
       throw new LogoNotFoundError();
     }
-    const buffer = await this.ctx.storage.download(theme.logoStorageKey);
-    return { buffer, mimeType: theme.logoMimeType };
+    const buffer = await this.ctx.storage.download(logo.storageKey);
+    return { buffer, mimeType: logo.mimeType };
   }
 
   /**
-   * Borra el logo subido (blob + columnas). Si el theme tenía un `logoUrl`
-   * externo, también se limpia para que la UI vuelva a mostrar el wordmark.
+   * Borra una versión del logo (blob + columnas). Si era una URL externa,
+   * también se limpia. Quitar el logo de siempre NO quita el de fondos oscuros
+   * (ni al revés): son dos decisiones del aula.
    */
-  async removeLogo(tenantId: string): Promise<ThemeSnapshot> {
+  async removeLogo(tenantId: string, variant: LogoVariant = 'default'): Promise<ThemeSnapshot> {
     const current = await this.getOrCreate(tenantId);
-    if (current.logoUploaded) {
-      await this.deleteLogoBlob(tenantId).catch(() => {
+    if (variant === 'dark' ? current.logoDarkUploaded : current.logoUploaded) {
+      await this.deleteLogoBlob(tenantId, variant).catch(() => {
         // Best-effort.
       });
     }
     const updated = await this.prisma.modThemingTenantTheme.update({
       where: { tenantId },
-      data: {
-        logoUrl: null,
-        logoStorageKey: null,
-        logoMimeType: null,
-      },
+      data: logoData(variant, NO_LOGO),
     });
-    this.ctx.logger.info('mod.theming: logo removed', { tenantId });
+    this.ctx.logger.info('mod.theming: logo removed', { tenantId, variant });
     return this.toSnapshot(updated);
   }
 
-  private async deleteLogoBlob(tenantId: string): Promise<void> {
+  private async deleteLogoBlob(tenantId: string, variant: LogoVariant = 'default'): Promise<void> {
     const theme = await this.prisma.modThemingTenantTheme.findUnique({
       where: { tenantId },
     });
-    if (theme?.logoStorageKey) {
-      await this.ctx.storage.delete(theme.logoStorageKey);
+    const storageKey = theme ? logoOf(theme, variant).storageKey : null;
+    if (storageKey) {
+      await this.ctx.storage.delete(storageKey);
     }
   }
 
@@ -633,6 +712,9 @@ export class ThemingService {
     tenantId: string;
     logoUrl: string | null;
     logoStorageKey: string | null;
+    // Opcionales: ver `logoOf`.
+    logoDarkUrl?: string | null;
+    logoDarkStorageKey?: string | null;
     logoDisplayMode: string;
     faviconUrl: string | null;
     faviconStorageKey: string | null;
@@ -656,6 +738,8 @@ export class ThemingService {
       tenantId: row.tenantId,
       logoUrl: row.logoUrl,
       logoUploaded: row.logoStorageKey !== null,
+      logoDarkUrl: row.logoDarkUrl ?? null,
+      logoDarkUploaded: (row.logoDarkStorageKey ?? null) !== null,
       // La columna es texto libre en la base: un valor que no esté en la
       // whitelist (edición a mano, versión vieja) cae al default en vez de
       // propagar un modo que el front no sabe pintar.

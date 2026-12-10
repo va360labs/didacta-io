@@ -13,6 +13,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { ModeSwitchMenuEntry } from '@/components/simple-gestion/mode-switch';
 import { labelOr, type TranslatorLike } from '@/lib/i18n/labels';
 import { useTenantTheme } from '@/components/tenant-theme-provider';
+import { logoOnDark } from '@/lib/brand-logo';
 import { VersionUpdateBanner } from '@/components/version-update-banner';
 import type { StoredSession } from '@/lib/auth-storage';
 import type { ModeTarget } from '@/lib/mode-switch';
@@ -175,7 +176,9 @@ export function SidebarContent({
   // diferencia de los labels de nav, esto SÍ son textos, no tokens.
   const t = useTranslations('shell');
   const theme = useTenantTheme();
-  const logoUrl = theme?.logoUrl ?? null;
+  // La barra es oscura (`--sidebar-bg`): el logo para fondos oscuros si el
+  // aula lo ha puesto; si no, el de siempre.
+  const logoUrl = logoOnDark(theme);
   const logoDisplayMode = theme?.logoDisplayMode ?? 'logo_only';
   // Nombre visible de la organización: el nombre real del tenant (editable en
   // /admin/tenants), no el slug capitalizado. Fallback al slug si aún no se
@@ -211,6 +214,7 @@ export function SidebarContent({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={logoUrl}
+              data-testid="sidebar-brand-logo"
               alt={t('sidebar.logoAlt')}
               width={36}
               height={36}
@@ -454,6 +458,7 @@ export function SidebarContent({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={logoUrl}
+              data-testid="sidebar-brand-logo"
               alt=""
               className="h-9 w-auto max-w-[72px] shrink-0 rounded-lg object-contain"
             />
@@ -470,6 +475,7 @@ export function SidebarContent({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={logoUrl}
+            data-testid="sidebar-brand-logo"
             alt={orgName}
             className="h-11 w-auto min-w-0 max-w-[170px] flex-1 object-contain object-left"
           />

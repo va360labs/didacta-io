@@ -74,7 +74,7 @@ export class AuthController {
   @Get('tenant-context')
   @ApiOperation({
     summary:
-      'Resuelve el tenant del request por Host header. Devuelve { tenant: { id, slug, name, logoUrl, faviconUrl, coverUrl, headline, subheadline, stats, subscriptionGate } } o { tenant: null }. `subscriptionGate.state` es `LOCKED` si el aula está en pausa y `OPEN` en cualquier otro caso.',
+      'Resuelve el tenant del request por Host header. Devuelve { tenant: { id, slug, name, logoUrl, logoDarkUrl, faviconUrl, coverUrl, headline, subheadline, stats, subscriptionGate } } o { tenant: null }. `subscriptionGate.state` es `LOCKED` si el aula está en pausa y `OPEN` en cualquier otro caso.',
   })
   async tenantContext(@Req() req: FastifyRequest) {
     const hostStr = resolvePublicHost(req);
@@ -105,6 +105,7 @@ export class AuthController {
         slug: tenant.slug,
         name: tenant.name,
         logoUrl,
+        logoDarkUrl: branding.logoDarkUrl,
         logoDisplayMode: branding.logoDisplayMode,
         faviconUrl: branding.faviconUrl,
         coverUrl: branding.coverUrl,

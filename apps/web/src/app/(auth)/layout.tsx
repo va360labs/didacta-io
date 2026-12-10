@@ -9,6 +9,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { AcademyMark } from '@/components/academy-mark';
 import { PoweredByDidacta } from '@/components/powered-by-didacta';
+import { logoOnDark } from '@/lib/brand-logo';
 import { formatNumber } from '@/lib/i18n/format';
 import { useTenantContext } from '@/lib/tenant-context';
 
@@ -23,6 +24,9 @@ import { useTenantContext } from '@/lib/tenant-context';
  *    i18n), que no afirma nada concreto de ningún tenant.
  *  - Las dos cifras son COUNT reales del tenant (miembros activos, cursos
  *    publicados). Si un contador viene a 0, ese tile no se pinta.
+ *
+ * El panel es OSCURO: si el aula ha puesto un logo para fondos oscuros, es el
+ * que sale aquí; si no, el de siempre (`logoOnDark`).
  *
  * Sin logo, las iniciales del aula sobre su color (`AcademyMark`). Sin tenant
  * resuelto (dominio no mapeado, API caída) el panel sigue en pie con una marca
@@ -42,6 +46,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   const t = useTranslations('auth');
   const tCommon = useTranslations('common');
   const { tenant, loading: tenantLoading } = useTenantContext();
+  const logoUrl = logoOnDark(tenant);
   const academyName = tenant?.name?.trim() || tCommon('academyBrand.unnamed');
   const stats = tenant?.stats;
   // Copy por defecto cuando el tenant no configuró el suyo. Deliberadamente
@@ -74,13 +79,14 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           style={BRAND_PANEL_STYLE}
         >
           <div className="flex items-center gap-3">
-            {tenant?.logoUrl ? (
+            {tenant && logoUrl ? (
               // Marca del tenant (mod.theming). El src puede ser absoluto o
               // relativo al API same-origin; <img> lo resuelve sin next/image.
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={tenant.logoUrl}
+                src={logoUrl}
                 alt={tenant.name}
+                data-testid="auth-brand-logo"
                 className={
                   tenant.logoDisplayMode === 'logo_and_name'
                     ? 'h-10 w-auto max-w-[96px] object-contain object-left lg:h-12'
@@ -105,7 +111,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                 nombre»; en «solo el logo» el wordmark ya va dentro. */}
             {tenantLoading ? (
               <span aria-hidden="true" className="block h-7 w-40 rounded bg-white/10 lg:h-9" />
-            ) : !tenant?.logoUrl || tenant.logoDisplayMode === 'logo_and_name' ? (
+            ) : !logoUrl || tenant?.logoDisplayMode === 'logo_and_name' ? (
               <span className="font-display text-2xl font-extrabold tracking-tight lg:text-3xl">
                 {academyName}
               </span>

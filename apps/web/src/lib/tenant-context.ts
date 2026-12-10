@@ -26,6 +26,12 @@ export interface TenantPublicInfo {
   slug: string;
   name: string;
   logoUrl: string | null;
+  /**
+   * Logo para fondos oscuros, si el aula lo ha puesto. Las pantallas de acceso
+   * lo pintan en su panel de marca con `logoOnDark`. Ausente en una API
+   * anterior = no lo hay.
+   */
+  logoDarkUrl?: string | null;
   /** Cómo se presenta la marca: solo el logo, o logo compacto + nombre. */
   logoDisplayMode?: 'logo_only' | 'logo_and_name';
   /** Copy propio del tenant para el panel de acceso (mod.theming). */
