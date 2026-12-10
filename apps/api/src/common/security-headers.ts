@@ -26,7 +26,9 @@ import type { FastifyInstance } from 'fastify';
  *  · Se excluyen también los assets de módulos y los ficheros de storage, que
  *    ya declaran las suyas (más restrictivas: `sandbox`).
  *  · `X-Frame-Options: DENY` porque ninguna respuesta de la API debería
- *    pintarse dentro de un frame.
+ *    pintarse dentro de un frame. La única que sí —el HTML de un paquete
+ *    SCORM, que el reproductor carga en un `<iframe>`— sale por
+ *    `/api/v1/storage/file`, que está exento.
  *  · HSTS sólo se emite si la petición llegó por HTTPS —directamente o vía
  *    `X-Forwarded-Proto` de un proxy en el que confiamos (ver
  *    `resolveTrustProxy` en `main.ts`)—. Emitirla sobre HTTP plano dejaría a
@@ -38,7 +40,10 @@ import type { FastifyInstance } from 'fastify';
  *
  * `/api/v1/storage/file` va aquí porque `storage-file.controller.ts` fija una
  * CSP MÁS restrictiva (`sandbox`) para los ficheros subidos, y este hook corre
- * después: sin la exención se la pisaríamos por una más laxa.
+ * después: sin la exención se la pisaríamos por una más laxa. Y porque los
+ * paquetes SCORM que sirve a su aula tienen que poder pintarse en el `<iframe>`
+ * del reproductor: con `X-Frame-Options: DENY` y `default-src 'none'` se
+ * quedarían en blanco.
  */
 const EXEMPT_PREFIXES = ['/api/docs', '/api/v1/storage/file'];
 
