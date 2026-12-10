@@ -11,7 +11,7 @@
     "VIDEO": "URL do vídeo (mp4, webm, m3u8). Ideal: hospedado no seu armazenamento S3.",
     "HTML": "HTML inline renderizado no player. Útil para slides ou microcopy.",
     "PDF": "URL do PDF. É exibido em um iframe a 70dvh.",
-    "TEXT": "Texto simples longo. As quebras de linha são preservadas.",
+    "TEXT": "Texto com formatação: títulos, listas, links e imagens.",
     "QUIZ": "Crie um novo quiz ou vincule um existente pelo ID. O editor do quiz fica em /studio/quizzes/'<id>'.",
     "SCORM": "Envie o ZIP do pacote SCORM 1.2 / 2004. O sistema descompacta o arquivo, interpreta o imsmanifest.xml e o exibe em um iframe."
   },
@@ -156,6 +156,7 @@
   "htmlHelp": "O HTML é renderizado como está no player. Se for incorporar um vídeo, prefira o tipo “Vídeo” (melhor acompanhamento de visualização e retomada) e coloque este conteúdo como “conteúdo complementar” abaixo do vídeo.",
   "textLabel": "Texto",
   "textPlaceholder": "Escreva o conteúdo da aula…",
+  "textHelp": "Link: selecione o texto e clique no botão de link. Imagem: clique no botão de imagem e ela entra onde estiver o cursor, assim você pode alternar texto e imagens.",
   "publishAtLabel": "Data de publicação (opcional)",
   "publishAtHelp": "Vazio = já publicada. Com uma data futura, a aula aparece na lista, mas bloqueada até esse momento (igual para todos os alunos); os alunos poderão pedir para ser avisados quando ela for desbloqueada.",
   "quizNewTitle": "Novo quiz",

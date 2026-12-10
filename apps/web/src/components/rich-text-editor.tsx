@@ -11,6 +11,7 @@ import { Placeholder } from '@tiptap/extension-placeholder';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { StarterKit } from '@tiptap/starter-kit';
 import { useTranslations } from 'next-intl';
+import { Icon } from '@/components/icon';
 import { useEffect, useRef, useState } from 'react';
 import { ApiHttpError } from '@/lib/api-client';
 import { apiErrorMessage } from '@/lib/i18n/api-error';
@@ -33,12 +34,9 @@ interface RichTextEditorProps {
  * defender en profundidad.
  *
  * Toolbar mínima: bold, italic, headings (H2/H3), listas (bullet/orden),
- * blockquote, code inline, link, undo/redo.
- *
- * No incluye upload de imágenes en esta iteración: necesita el adapter
- * de storage funcionando per-tenant (G3 dejó la config persistida pero
- * el wiring runtime es follow-up). Cuando esté, se añade extension
- * Image con un onUpload que llame al endpoint de uploads.
+ * blockquote, code inline, imagen (se sube al storage del aula), link,
+ * undo/redo. Lo usan la descripción del curso, el complemento del vídeo y,
+ * desde dic-2026, las lecciones de texto en los dos modos.
  */
 export function RichTextEditor({
   value,
@@ -205,7 +203,7 @@ function Toolbar({ editor }: ToolbarProps) {
         onClick={() => fileRef.current?.click()}
         disabled={uploading}
       >
-        🖼
+        <Icon name="image" size={16} />
       </ToolbarButton>
       <input
         ref={fileRef}
@@ -220,16 +218,31 @@ function Toolbar({ editor }: ToolbarProps) {
         active={editor.isActive('link')}
         onClick={() => {
           const previous = (editor.getAttributes('link').href as string | undefined) ?? '';
-          const next = window.prompt(t('linkPromptWithRemove'), previous);
-          if (next === null) return;
-          if (next === '') {
+          const answer = window.prompt(t('linkPromptWithRemove'), previous);
+          if (answer === null) return;
+          const href = normalizeLinkHref(answer);
+          if (href === '') {
             editor.chain().focus().extendMarkRange('link').unsetLink().run();
             return;
           }
-          editor.chain().focus().extendMarkRange('link').setLink({ href: next }).run();
+          // Sin texto seleccionado (y fuera de un enlace), `setLink` no tiene
+          // dónde ponerse y no pasaba nada: se escribe la dirección ya enlazada.
+          if (editor.state.selection.empty && !editor.isActive('link')) {
+            editor
+              .chain()
+              .focus()
+              .insertContent({
+                type: 'text',
+                text: href,
+                marks: [{ type: 'link', attrs: { href } }],
+              })
+              .run();
+            return;
+          }
+          editor.chain().focus().extendMarkRange('link').setLink({ href }).run();
         }}
       >
-        🔗
+        <Icon name="link" size={16} />
       </ToolbarButton>
       <Separator />
       <ToolbarButton
@@ -248,6 +261,24 @@ function Toolbar({ editor }: ToolbarProps) {
       </ToolbarButton>
     </div>
   );
+}
+
+/**
+ * Dirección que escribe el creador → `href`. «www.ejemplo.org» o «ejemplo.org»
+ * sin esquema acababan como enlace RELATIVO al aula (roto); se les pone
+ * `https://`. `mailto:`, `tel:`, rutas del propio sitio y anclas se respetan.
+ * Cadena vacía = quitar el enlace.
+ */
+export function normalizeLinkHref(input: string): string {
+  const value = input.trim();
+  if (!value) return '';
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(value)?.[1]?.toLowerCase();
+  // Con esquema, solo los que un enlace de lección necesita (`javascript:` y
+  // compañía, fuera; el servidor también los quita al guardar).
+  if (scheme) return ['http', 'https', 'mailto', 'tel'].includes(scheme) ? value : '';
+  if (value.startsWith('/') || value.startsWith('#')) return value;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return `mailto:${value}`;
+  return `https://${value}`;
 }
 
 function Separator() {

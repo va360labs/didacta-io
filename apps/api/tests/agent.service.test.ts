@@ -483,6 +483,18 @@ describe('cursos y lecciones', () => {
       service.call(user(), 'k', 'update_lesson', { lessonId: LESSON, title: 'x' }),
     ).rejects.toMatchObject({ code: 'AGENT_NOT_FOUND' });
   });
+
+  it('update_lesson: en una lección del editor visual, el texto nuevo sustituye al HTML', async () => {
+    prisma.modCoursesLesson.findFirst.mockResolvedValueOnce({
+      id: LESSON,
+      type: 'TEXT',
+      content: { html: '<p>de antes</p>', extra: 1 },
+    });
+    await service.call(user(), 'k', 'update_lesson', { lessonId: LESSON, text: 'nuevo' });
+    expect(courses.updateLesson).toHaveBeenLastCalledWith(TENANT, OWNER, LESSON, {
+      content: { text: 'nuevo', extra: 1 },
+    });
+  });
 });
 
 describe('directos', () => {

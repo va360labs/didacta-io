@@ -324,6 +324,21 @@ function LessonContent({
   }
 
   if (lesson.type === 'TEXT') {
+    // Desde el editor visual (dic-2026) la lección se guarda como HTML: texto
+    // con formato, enlaces e imágenes. Se sanea con la misma lista blanca que
+    // el complemento del vídeo (sin `<iframe>`) y va memoizado.
+    const rich =
+      typeof content['html'] === 'string' && content['html'].trim()
+        ? sanitizeRichHtml(content['html'])
+        : '';
+    if (rich) {
+      return (
+        <div className="max-w-none text-text" data-testid="leccion-texto">
+          <LessonRichHtml html={rich} />
+        </div>
+      );
+    }
+    // Lecciones anteriores: su texto, con el Markdown mínimo de siempre.
     const text = typeof content['text'] === 'string' ? content['text'] : '';
     if (!text) return <Empty hint={t('lesson.emptyText')} />;
     // Formato básico (negrita, listas, enlaces, títulos) con el mismo

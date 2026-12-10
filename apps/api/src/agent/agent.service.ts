@@ -415,9 +415,13 @@ export class AgentService {
       );
     }
     const current = (lesson.content ?? {}) as Record<string, unknown>;
+    // Si la lección se escribió con el editor visual, su contenido vive en
+    // `html` y el alumno ve eso: el texto nuevo del agente sustituye a ese HTML
+    // (dejar los dos haría su cambio invisible).
+    const { html: _html, ...withoutHtml } = current;
     const content =
       args.text !== undefined
-        ? { ...current, text: args.text }
+        ? { ...withoutHtml, text: args.text }
         : args.videoUrl !== undefined
           ? { ...current, videoUrl: args.videoUrl }
           : undefined;

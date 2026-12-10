@@ -14,7 +14,8 @@
  *   - VIDEO → usa `transcript` si existe; si no, `description`; si no, '' (no
  *     indexable hasta tener transcripción).
  *   - HTML → strip tags, preserva texto.
- *   - TEXT → tal cual.
+ *   - TEXT → tal cual; desde el editor visual (dic-2026) la lección se guarda
+ *     como `html` → strip tags, como HTML.
  *   - PDF → usa `text` si está extraído (lo hace un job separado al subir),
  *     en caso contrario '' (sin texto, no indexable).
  *   - QUIZ → no se indexa (las preguntas no son contenido formativo de
@@ -47,8 +48,11 @@ export function extractLessonText(input: ExtractInput): ExtractResult {
   switch (input.type) {
     case 'TEXT': {
       const text = pickString(input.content, ['text', 'body']);
-      if (!text) return { text: '', skipReason: 'TEXT lesson sin campo text/body' };
-      return { text: titleLine + text };
+      if (text) return { text: titleLine + text };
+      const html = pickString(input.content, ['html']);
+      const stripped = html ? stripHtmlTags(html) : '';
+      if (!stripped.trim()) return { text: '', skipReason: 'TEXT lesson sin campo text/body/html' };
+      return { text: titleLine + stripped };
     }
     case 'HTML': {
       const html = pickString(input.content, ['html', 'body']);

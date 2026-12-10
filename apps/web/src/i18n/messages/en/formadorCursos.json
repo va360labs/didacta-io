@@ -11,7 +11,7 @@
     "VIDEO": "Video URL (mp4, webm, m3u8). Ideally: hosted on your S3 storage.",
     "HTML": "Inline HTML rendered in the player. Useful for slides or microcopy.",
     "PDF": "PDF URL. Shown in an iframe at 70dvh.",
-    "TEXT": "Long plain text. Line breaks are preserved.",
+    "TEXT": "Formatted text: headings, lists, links and images.",
     "QUIZ": "Create a new quiz or link an existing one by ID. The quiz editor lives at /studio/quizzes/'<id>'.",
     "SCORM": "Upload the SCORM 1.2 / 2004 package ZIP. The system unzips it, parses imsmanifest.xml and serves it in an iframe."
   },
@@ -156,6 +156,7 @@
   "htmlHelp": "The HTML is rendered as-is in the player. If you are going to embed a video, use the “Video” type instead (better watch tracking and resume) and put this content as “complementary content” below the video.",
   "textLabel": "Text",
   "textPlaceholder": "Write the lesson content…",
+  "textHelp": "Link: select the text and press the link button. Image: press the image button and it goes where the cursor is, so you can alternate text and images.",
   "publishAtLabel": "Publish date (optional)",
   "publishAtHelp": "Empty = already published. With a future date, the class appears in the list but locked until that moment (the same for all students); students will be able to ask to be notified when it unlocks.",
   "quizNewTitle": "New quiz",

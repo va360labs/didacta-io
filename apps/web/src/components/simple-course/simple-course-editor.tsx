@@ -6,12 +6,14 @@
  */
 
 import Link from 'next/link';
+import nextDynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from 'next-intl';
 import { Icon, type IconName } from '@/components/icon';
 import { authStorage } from '@/lib/auth-storage';
 import { coursesApi, type CourseDetail, type CourseLesson, type LessonType } from '@/lib/courses';
+import { textLessonContent, textLessonEditorHtml } from '@/lib/lesson-text';
 import { meApi } from '@/lib/me';
 import { storageApi } from '@/lib/storage';
 import { useVideoQuota, useVideoUpload, type VideoQuotaState } from '@/lib/use-video-upload';
@@ -21,6 +23,12 @@ import { SimpleQuizForm } from './simple-quiz-form';
 import { SimpleVideoField } from './simple-video-field';
 import { toSlug } from './slug';
 import { queryParam } from '@/lib/legacy-routes';
+
+// El editor visual (tiptap, ~200 KB) solo se baja al abrir una lección de texto.
+const RichTextEditor = nextDynamic(
+  () => import('@/components/rich-text-editor').then((m) => m.RichTextEditor),
+  { ssr: false, loading: () => <div className="skeleton mt-1.5 h-40 w-full rounded-xl" /> },
+);
 
 type SimpleKind = 'VIDEO' | 'TEXT' | 'PDF' | 'QUIZ';
 
@@ -80,6 +88,31 @@ export function titleFromFileName(name: string): string {
     .replace(/\s+/g, ' ')
     .trim();
   return (words || name).slice(0, 200);
+}
+
+/**
+ * Tipos que este editor no sabe editar (se crean en el modo completo). Antes se
+ * abrían como «Texto» con la caja vacía y, al guardar, el HTML o el paquete
+ * SCORM se perdían: la API sustituye el `content` entero.
+ */
+export function editableInSimpleMode(type: LessonType): boolean {
+  return KINDS.some((k) => k.kind === type);
+}
+
+/**
+ * Contenido que se guarda desde el editor sencillo. Parte SIEMPRE del que ya
+ * tenía la lección: el modo completo guarda más cosas (complemento HTML,
+ * recursos y transcripción del vídeo, texto extraído del PDF…) que aquí no se
+ * ven y no se pueden perder al cambiar solo el vídeo o el archivo.
+ */
+export function simpleLessonContent(
+  kind: Exclude<SimpleKind, 'QUIZ'>,
+  previous: Record<string, unknown> | null | undefined,
+  values: { html: string; videoUrl: string; pdfUrl: string },
+): Record<string, unknown> {
+  if (kind === 'TEXT') return textLessonContent(previous, values.html);
+  if (kind === 'VIDEO') return { ...(previous ?? {}), videoUrl: values.videoUrl };
+  return { ...(previous ?? {}), pdfUrl: values.pdfUrl };
 }
 
 /** ¿Tiene contenido la lección? (misma regla que «Empieza aquí» en el servidor). */
@@ -255,13 +288,19 @@ export function SimpleCourseEditor({ courseId }: { courseId: string }) {
                       await load();
                     }}
                   />
+                ) : !editableInSimpleMode(lesson.type) ? (
+                  <FullModeOnlyLesson
+                    courseId={courseId}
+                    lesson={lesson}
+                    onCancel={() => setEditing(null)}
+                    onSaved={async () => {
+                      setEditing(null);
+                      await load();
+                    }}
+                  />
                 ) : (
                   <LessonForm
-                    kind={
-                      (lesson.type === 'PDF' || lesson.type === 'VIDEO'
-                        ? lesson.type
-                        : 'TEXT') as SimpleKind
-                    }
+                    kind={lesson.type as Exclude<SimpleKind, 'QUIZ'>}
                     lesson={lesson}
                     video={video}
                     onCancel={async (changed) => {
@@ -357,7 +396,7 @@ export function SimpleCourseEditor({ courseId }: { courseId: string }) {
         ) : adding ? (
           <div className="border-t border-border p-4">
             <LessonForm
-              kind={adding}
+              kind={adding as Exclude<SimpleKind, 'QUIZ'>}
               getModuleId={moduleId}
               video={video}
               onCancel={async (changed) => {
@@ -503,7 +542,7 @@ function LessonForm({
   onCancel,
   onSaved,
 }: {
-  kind: SimpleKind;
+  kind: Exclude<SimpleKind, 'QUIZ'>;
   lesson?: CourseLesson;
   getModuleId?: () => Promise<string>;
   video: { state: VideoQuotaState; refresh: () => Promise<void> };
@@ -512,9 +551,12 @@ function LessonForm({
   onSaved: () => Promise<void>;
 }) {
   const t = useTranslations('modoSencillo.curso');
-  const c = (lesson?.content ?? {}) as Record<string, string | undefined>;
+  const previous = (lesson?.content ?? {}) as Record<string, unknown>;
+  const c = previous as Record<string, string | undefined>;
   const [title, setTitle] = useState(lesson?.title ?? '');
-  const [text, setText] = useState(c.text ?? '');
+  // Texto con formato, enlaces e imágenes; las lecciones antiguas en texto
+  // plano se convierten al abrirlas.
+  const [html, setHtml] = useState(() => textLessonEditorHtml(previous));
   const [videoUrl, setVideoUrl] = useState(c.videoUrl ?? '');
   const [savedVideoUrl, setSavedVideoUrl] = useState(c.videoUrl ?? '');
   const [pdfUrl, setPdfUrl] = useState(c.pdfUrl ?? '');
@@ -558,7 +600,11 @@ function LessonForm({
       try {
         await coursesApi.updateLesson(id, {
           title: titleRef.current.trim() || asset.title,
-          content: { videoUrl: asset.embedUrl },
+          content: simpleLessonContent('VIDEO', previous, {
+            html: '',
+            videoUrl: asset.embedUrl,
+            pdfUrl: '',
+          }),
         });
         setSavedVideoUrl(asset.embedUrl);
         window.dispatchEvent(new Event('didacta:empieza-cambio'));
@@ -577,7 +623,9 @@ function LessonForm({
     const id = lessonRef.current;
     if (!id) return;
     try {
-      await coursesApi.updateLesson(id, { content: { videoUrl: '' } });
+      await coursesApi.updateLesson(id, {
+        content: simpleLessonContent('VIDEO', previous, { html: '', videoUrl: '', pdfUrl: '' }),
+      });
       setSavedVideoUrl('');
     } catch {
       setError(t('error'));
@@ -611,7 +659,7 @@ function LessonForm({
     if (!title.trim() || upload.busy) return;
     setSaving(true);
     setError(null);
-    const content = kind === 'TEXT' ? { text } : isVideo ? { videoUrl } : { pdfUrl };
+    const content = simpleLessonContent(kind, previous, { html, videoUrl, pdfUrl });
     try {
       if (lessonId) {
         await coursesApi.updateLesson(lessonId, { title: title.trim(), content });
@@ -643,18 +691,16 @@ function LessonForm({
       </div>
 
       {kind === 'TEXT' ? (
-        <div>
-          <label htmlFor="leccion-texto" className="text-sm font-semibold text-text">
-            {t('contenidoTexto')}
-          </label>
-          <textarea
-            id="leccion-texto"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+        <div data-testid="leccion-texto-editor">
+          <p className="text-sm font-semibold text-text">{t('contenidoTexto')}</p>
+          <RichTextEditor
+            value={html}
+            onChange={setHtml}
+            ariaLabel={t('contenidoTexto')}
             placeholder={t('contenidoTextoPlaceholder')}
-            rows={8}
-            className="mt-1.5 w-full rounded-xl border border-border bg-surface p-4 text-base text-text outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-100"
+            className="mt-1.5 overflow-hidden rounded-xl text-base"
           />
+          <p className="mt-1.5 text-sm text-text-muted">{t('contenidoTextoAyuda')}</p>
         </div>
       ) : isVideo ? (
         <SimpleVideoField
@@ -706,6 +752,85 @@ function LessonForm({
         {upload.busy ? (
           <span className="text-sm text-text-muted">{t('subida.esperaSubida')}</span>
         ) : null}
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Lección de un tipo que solo se edita en el modo completo (página HTML,
+ * paquete SCORM). Aquí se le puede cambiar el título —que no toca el
+ * contenido— y se explica dónde se cambia lo demás, con el enlace directo.
+ */
+function FullModeOnlyLesson({
+  courseId,
+  lesson,
+  onCancel,
+  onSaved,
+}: {
+  courseId: string;
+  lesson: CourseLesson;
+  onCancel: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const t = useTranslations('modoSencillo.curso');
+  const [title, setTitle] = useState(lesson.title);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setSaving(true);
+    setError(null);
+    try {
+      // Sin `content`: la API deja el contenido como está.
+      await coursesApi.updateLesson(lesson.id, { title: title.trim() });
+      await onSaved();
+    } catch {
+      setError(t('error'));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4" data-testid="leccion-solo-completo">
+      <div>
+        <label htmlFor="leccion-titulo" className="text-sm font-semibold text-text">
+          {t('tituloLeccion')}
+        </label>
+        <input
+          id="leccion-titulo"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={200}
+          className="mt-1.5 h-12 w-full rounded-xl border border-border bg-surface px-4 text-base text-text outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-100"
+        />
+      </div>
+      <div className="rounded-xl border border-border bg-bg-subtle p-4 text-sm text-text">
+        <p>
+          {t('soloCompleto', { tipo: lesson.type === 'SCORM' ? t('tipoScorm') : t('tipoHtml') })}
+        </p>
+        <Link
+          href={`/studio/courses/${courseId}?full=1`}
+          className="mt-2 inline-flex items-center gap-1.5 font-semibold text-brand-600 hover:underline"
+        >
+          {t('abrirCompleto')}
+          <Icon name="arrow-right" size={14} />
+        </Link>
+      </div>
+      {error ? <p className="text-sm font-semibold text-danger-700">{error}</p> : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={saving || !title.trim()}
+          className="h-11 rounded-xl bg-brand-600 px-5 font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+        >
+          {saving ? t('guardando') : t('guardar')}
+        </button>
+        <button type="button" onClick={onCancel} className="text-sm font-semibold text-text-muted">
+          {t('cancelar')}
+        </button>
       </div>
     </form>
   );

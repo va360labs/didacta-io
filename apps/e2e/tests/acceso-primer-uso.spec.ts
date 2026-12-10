@@ -184,7 +184,19 @@ test('2: lección de texto con formato, y publicar', async () => {
   await expect(creator.getByTestId('editor-sencillo')).toBeVisible();
   await creator.getByTestId('tipo-TEXT').click();
   await creator.getByLabel('Título de la lección').fill(LECCION);
-  await creator.getByLabel('Texto de la lección').fill(TEXTO);
+  // Editor visual: la negrita y la lista salen escribiendo como en Markdown
+  // (`**…**`, `- `), igual que en cualquier editor de texto.
+  const editor = creator.getByLabel('Texto de la lección');
+  await expect(editor).toBeVisible({ timeout: 30_000 });
+  await editor.click();
+  for (const [i, linea] of TEXTO.split('\n\n').entries()) {
+    if (i > 0) await creator.keyboard.press('Enter');
+    for (const [j, item] of linea.split('\n').entries()) {
+      if (j > 0) await creator.keyboard.press('Enter');
+      // Dentro de una lista, Intro ya abre el punto siguiente con su viñeta.
+      await creator.keyboard.type(j > 0 ? item.replace(/^- /, '') : item);
+    }
+  }
   await creator.getByTestId('guardar-leccion').click();
   await expect(creator.getByText(`1. ${LECCION}`)).toBeVisible();
 
