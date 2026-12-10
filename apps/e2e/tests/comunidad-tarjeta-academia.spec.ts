@@ -5,6 +5,7 @@
 
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { injectSession } from '../helpers/auth';
+import { encodePng } from '../helpers/png';
 import { apiAs, freshTenant, type FreshTenant } from '../helpers/simple-tenant';
 
 /**
@@ -14,6 +15,10 @@ import { apiAs, freshTenant, type FreshTenant } from '../helpers/simple-tenant';
  *
  * Controles: un enlace http no se guarda; sin descripción propia la tarjeta
  * vuelve al titular de acceso, y sin portada a la banda de color.
+ *
+ * Y la marca: con «Solo el logo», el logo va en una píldora sobre la portada.
+ * Con un SVG sin `width` ni `height` (solo `viewBox`) la píldora salía vacía,
+ * un recuadro blanco de 24 × 56: el logo medía 0 × 0.
  */
 
 interface Auth {
@@ -100,6 +105,32 @@ async function portadaPng(page: Page): Promise<Buffer> {
     return c.toDataURL('image/png').split(',')[1]!;
   });
   return Buffer.from(b64, 'base64');
+}
+
+/** PNG liso de `width` × `height`. */
+function logoPng(width: number, height: number): string {
+  const raw = Buffer.alloc(width * height * 4);
+  for (let i = 0; i < raw.length; i += 4) raw.set([122, 59, 29, 255], i);
+  return encodePng(raw, width, height).toString('base64');
+}
+
+/**
+ * SVG con `viewBox` pero SIN `width` ni `height`, como lo exportan Figma o
+ * Illustrator con «responsive»: tiene proporción, pero no tamaño propio. El
+ * navegador dice que mide 300 de ancho (el tamaño por defecto) sea cual sea.
+ */
+function logoSvgSinMedidas(width: number, height: number): string {
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="#7a3b1d"/></svg>`,
+  ).toString('base64');
+}
+
+function subirLogo(data: string, contentType: string, filename: string): Promise<unknown> {
+  return apiAs(aula.host, '/api/v1/modules/theming/me/logo', {
+    method: 'POST',
+    bearer: operador.tokens.accessToken,
+    body: { data, filename, contentType },
+  });
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -240,6 +271,71 @@ test.describe('comunidad · tarjeta de la academia con portada, descripción y e
     await close();
   });
 
+  test('con «Solo el logo», la marca se ve sobre la portada: PNG, SVG sin medidas y SVG muy apaisado', async ({
+    browser,
+  }) => {
+    await apiAs(aula.host, '/api/v1/modules/theming/me', {
+      method: 'PUT',
+      bearer: operador.tokens.accessToken,
+      body: { logoDisplayMode: 'logo_only' },
+    });
+
+    // La píldora mide 56 de alto y 180 de ancho como mucho, con 12 de relleno a
+    // cada lado: el logo va a 40 de alto y hasta 156 de ancho.
+    const casos = [
+      {
+        caso: 'PNG de 300 × 134 (control: este ya se veía)',
+        logo: () => subirLogo(logoPng(300, 134), 'image/png', 'logo.png'),
+        ancho: (40 * 300) / 134,
+      },
+      {
+        caso: 'SVG de proporción 300:134 sin width ni height',
+        logo: () => subirLogo(logoSvgSinMedidas(300, 134), 'image/svg+xml', 'logo.svg'),
+        ancho: (40 * 300) / 134,
+      },
+      {
+        caso: 'SVG muy apaisado sin width ni height: topa en el ancho',
+        logo: () => subirLogo(logoSvgSinMedidas(900, 90), 'image/svg+xml', 'logo.svg'),
+        ancho: 156,
+      },
+    ];
+
+    for (const { caso, logo, ancho } of casos) {
+      await logo();
+      const { page, close } = await abrir(browser, alumna, '/community', 1440, 900);
+      const tarjeta = page.getByTestId('community-sidebar').getByTestId('community-academy-card');
+      await expect(tarjeta.getByTestId('academy-cover')).toBeVisible({ timeout: 30_000 });
+      const marca = tarjeta.getByTestId('academy-wordmark');
+      await expect(marca, caso).toHaveCount(1);
+      // El fichero llega: lo que fallaba no era la carga, era el tamaño.
+      await expect
+        .poll(() => marca.evaluate((img: HTMLImageElement) => img.naturalWidth), { message: caso })
+        .toBeGreaterThan(0);
+
+      await expect
+        .poll(
+          async () => {
+            const caja = await marca.boundingBox();
+            return caja ? [Math.round(caja.width), Math.round(caja.height)] : [0, 0];
+          },
+          { message: caso },
+        )
+        .toEqual([Math.round(ancho), 40]);
+
+      // Y está donde se ve: dentro de la tarjeta y de una píldora que no pasa
+      // de 180 de ancho.
+      const caja = (await marca.boundingBox())!;
+      const pildora = (await marca.locator('xpath=..').boundingBox())!;
+      const carta = (await tarjeta.boundingBox())!;
+      expect(pildora.height, caso).toBe(56);
+      expect(pildora.width, caso).toBeLessThanOrEqual(180);
+      expect(pildora.width, caso).toBeCloseTo(caja.width + 24, 0);
+      expect(caja.x, caso).toBeGreaterThan(carta.x);
+      expect(caja.x + caja.width, caso).toBeLessThan(carta.x + carta.width);
+      await close();
+    }
+  });
+
   test('alumna a 390: la fila plegada sigue arriba y, desplegada, la tarjeta entra sin ensanchar', async ({
     browser,
   }) => {
@@ -302,6 +398,16 @@ test.describe('comunidad · tarjeta de la academia con portada, descripción y e
       timeout: 30_000,
     });
     await expect(tarjeta.getByTestId('academy-cover')).toHaveCount(0);
+    // En la banda, el logo (el SVG sin medidas del test de la marca) también
+    // tiene tamaño: 56 de alto como mucho y sin salirse de la tarjeta.
+    const marca = tarjeta.getByTestId('academy-wordmark');
+    await expect(marca).toBeVisible();
+    const caja = (await marca.boundingBox())!;
+    const carta = (await tarjeta.boundingBox())!;
+    expect(caja.height).toBeGreaterThan(20);
+    expect(caja.height).toBeLessThanOrEqual(56);
+    expect(caja.width).toBeGreaterThan(100);
+    expect(caja.x + caja.width).toBeLessThan(carta.x + carta.width);
     // Los enlaces siguen (no se tocaron).
     await expect(tarjeta.getByTestId('academy-links').getByRole('link')).toHaveCount(2);
     await close();
