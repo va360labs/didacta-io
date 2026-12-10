@@ -37,7 +37,12 @@
 # ----------------------------------------------------------------------------
 # Stage 1: base — Node 22 LTS sobre Alpine + pnpm 10
 # ----------------------------------------------------------------------------
-FROM node:22-alpine AS base
+# La versión de Alpine va FIJADA. `node:22-alpine` saltó a Alpine 3.25 (dic-2026),
+# que ya no trae `postgresql16-client`, y la release de la beta.31 se rompió en
+# el `apk add` del runner sin que nada del código hubiera cambiado. Es la misma
+# Alpine con la que se construyó la beta.30 (3.24). Subirla es un cambio a
+# propósito, con su `apk add` comprobado, no algo que pase solo.
+FROM node:22-alpine3.24 AS base
 # `openssl` NO es opcional en el build. Prisma 5 decide qué variante de sus
 # motores bajar mirando la versión de OpenSSL del sistema; en Alpine solo la
 # reconoce por el binario `openssl` (no busca libssl.so.3 en /usr/lib). Sin
@@ -201,7 +206,7 @@ RUN engines="$(echo node_modules/.pnpm/@prisma+engines@*/node_modules/@prisma/en
 # ----------------------------------------------------------------------------
 # Stage 6: runner — imagen final desde alpine LIMPIO (no hereda del builder)
 # ----------------------------------------------------------------------------
-FROM node:22-alpine AS runner
+FROM node:22-alpine3.24 AS runner
 # DIDACTA_VERSION: version de la app, inyectada en build time por release.yml
 # (`build-args: DIDACTA_VERSION=<version del tag>`). El default tiene que vivir
 # en ESTE stage: un ARG declarado en otro stage no cruza, y sin default aqui el
