@@ -121,7 +121,7 @@
   "MAX_ATTEMPTS_REACHED": "O aluno atingiu o máximo de tentativas permitidas ({detail})",
   "MEMBERSHIP_CONFIG_INCOMPLETE": "A assinatura está mal configurada: {detail}",
   "MEMBERSHIP_NOT_TRIALING": "Você não tem uma assinatura em período de teste para ativar.",
-  "MEMBERSHIP_PAGE_INACTIVE": "A página de assinatura não está ativada. O admin pode ativá-la em Administração → Assinatura.",
+  "MEMBERSHIP_PAGE_INACTIVE": "A página de assinatura não está ativada. O admin pode ativá-la em Administração → Níveis e assinatura.",
   "MEMBERSHIP_PLAN_INTERVAL_INVALID": "Periodicidade inválida: {detail} meses. Use um número inteiro entre 1 e 12 (a Stripe não aceita períodos de cobrança de mais de um ano).",
   "MEMBERSHIP_PLAN_NOT_FOUND": "Plano de assinatura não encontrado ou inativo: {detail}",
   "MESSAGING_BODY_INVALID": "A mensagem precisa ter entre 1 e 4000 caracteres.",

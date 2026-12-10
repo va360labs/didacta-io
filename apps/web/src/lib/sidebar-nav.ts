@@ -254,7 +254,9 @@ export function buildAdminGroups({
     label: 'Ingresos',
     icon: 'briefcase',
     items: [
-      { href: '/admin/membership', label: 'Membresía', icon: 'sparkles' },
+      // «Niveles y membresía» y no solo «Membresía»: los niveles (Básico,
+      // Pro, Gratis…) se diseñan ahí y con el nombre corto no se encontraban.
+      { href: '/admin/membership', label: 'Niveles y membresía', icon: 'sparkles' },
       // Cobros de plataforma (Didacta Cloud): solo si `mod.payouts` está en el
       // registro, que solo pasa con PAYMENTS_PLATFORM_STRIPE_SECRET_KEY. En
       // Community no aparece y los pagos siguen en Configuración → Pagos.

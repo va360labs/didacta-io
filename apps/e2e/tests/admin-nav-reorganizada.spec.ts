@@ -101,7 +101,7 @@ test.describe('Panel de administración reordenado', () => {
     await expect(nav.getByText('Facturación', { exact: true })).toHaveCount(0);
 
     // Los items viven donde toca ahora.
-    await expect(nav.getByRole('link', { name: 'Membresía' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Niveles y membresía', exact: true })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Emails' })).toBeVisible();
 
     // "Volver a la app" es chrome, no un item de la lista de secciones.

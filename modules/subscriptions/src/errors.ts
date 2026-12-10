@@ -129,7 +129,7 @@ export class MembershipPlanNotFoundError extends SubscriptionsError {
 export class MembershipPageInactiveError extends SubscriptionsError {
   constructor() {
     super(
-      'La página de membresía no está activada. El admin puede activarla en Administración → Membresía.',
+      'La página de membresía no está activada. El admin puede activarla en Administración → Niveles y membresía.',
       'MEMBERSHIP_PAGE_INACTIVE',
     );
     this.name = 'MembershipPageInactiveError';

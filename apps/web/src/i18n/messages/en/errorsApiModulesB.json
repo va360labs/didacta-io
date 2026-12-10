@@ -121,7 +121,7 @@
   "MAX_ATTEMPTS_REACHED": "The student has reached the maximum number of allowed attempts ({detail})",
   "MEMBERSHIP_CONFIG_INCOMPLETE": "The membership is misconfigured: {detail}",
   "MEMBERSHIP_NOT_TRIALING": "You have no membership in trial period to activate.",
-  "MEMBERSHIP_PAGE_INACTIVE": "The membership page is not enabled. The admin can enable it in Administration → Membership.",
+  "MEMBERSHIP_PAGE_INACTIVE": "The membership page is not enabled. The admin can enable it in Administration → Levels and membership.",
   "MEMBERSHIP_PLAN_INTERVAL_INVALID": "Invalid billing interval: {detail} months. Use an integer between 1 and 12 (Stripe does not allow billing periods longer than one year).",
   "MEMBERSHIP_PLAN_NOT_FOUND": "Membership plan not found or inactive: {detail}",
   "MESSAGING_BODY_INVALID": "The message must be between 1 and 4000 characters.",

@@ -10,10 +10,12 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { useTranslations } from 'next-intl';
 import { AcademyMark } from '@/components/academy-mark';
 import { Icon, type IconName } from '@/components/icon';
+import { ModeSwitchMenuEntry } from '@/components/simple-gestion/mode-switch';
 import { labelOr, type TranslatorLike } from '@/lib/i18n/labels';
 import { useTenantTheme } from '@/components/tenant-theme-provider';
 import { VersionUpdateBanner } from '@/components/version-update-banner';
 import type { StoredSession } from '@/lib/auth-storage';
+import type { ModeTarget } from '@/lib/mode-switch';
 import { useTenantContext } from '@/lib/tenant-context';
 import { formatTenantName } from '@/lib/tenant-name';
 import { SoporteButton } from '@/modules/soporte';
@@ -68,6 +70,11 @@ interface Props {
    * grupo arrancara con algo que no es una sección.
    */
   backLink?: { href: string; label: string };
+  /**
+   * «Volver al modo sencillo» en la tira de usuario (`modeSwitchOffer`):
+   * `'simple'` a quien administra un aula en modo completo; sin valor, nada.
+   */
+  modeSwitch?: ModeTarget | null;
 }
 
 /**
@@ -153,6 +160,7 @@ export function SidebarContent({
   collapsed,
   onToggleCollapsed,
   backLink,
+  modeSwitch = null,
 }: SidebarContentProps) {
   // Labels de nav: los `label`/`group` de sidebar-nav.ts y de los manifests de
   // módulos son TOKENS canónicos en español (contrato de merge, ver
@@ -384,6 +392,7 @@ export function SidebarContent({
         <div className="flex flex-col items-center gap-1.5 border-t border-white/8 px-2 py-3">
           {/* «Ayuda y sugerencias» (mod.soporte): solo con el módulo encendido. */}
           <SoporteButton variant="rail" onNavigate={onNavigate} />
+          <ModeSwitchMenuEntry target={modeSwitch} variant="rail" />
           <Link
             href={'/account' as never}
             onClick={onNavigate}
@@ -730,6 +739,9 @@ export function SidebarContent({
       {/* La identidad (avatar + nombre) ES el enlace a "Mi perfil" (/account).
           No hay item de menú separado: se accede pulsando el nombre del usuario. */}
       <div className="border-t border-white/8 px-3.5 py-3">
+        {/* La vuelta al modo sencillo desde cualquier pantalla, no solo desde
+            Configuración: el mismo cambio que la tarjeta de allí. */}
+        <ModeSwitchMenuEntry target={modeSwitch} variant="sidebar" />
         <div className="flex items-center gap-1.5">
           <Link
             href={'/account' as never}

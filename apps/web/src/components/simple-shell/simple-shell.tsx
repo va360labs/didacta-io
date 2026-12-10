@@ -18,9 +18,11 @@ import { AcademyMark } from '@/components/academy-mark';
 import type { SidebarGroup } from '@/components/app-sidebar';
 import { CommandPalette } from '@/components/command-palette';
 import { Icon } from '@/components/icon';
+import { ModeSwitchMenuEntry } from '@/components/simple-gestion/mode-switch';
 import { useTenantTheme } from '@/components/tenant-theme-provider';
 import type { StoredSession } from '@/lib/auth-storage';
 import { labelOr } from '@/lib/i18n/labels';
+import type { ModeTarget } from '@/lib/mode-switch';
 import { simpleModeApi } from '@/lib/simple-mode';
 import {
   activeSimpleTab,
@@ -48,6 +50,11 @@ interface Props {
   fullGroups: SidebarGroup[];
   activeModules: Set<string> | null;
   isAdmin: boolean;
+  /**
+   * «Cambiar al modo completo» en el menú del avatar (`modeSwitchOffer`):
+   * `'full'` a quien administra el aula; `null`, nada.
+   */
+  modeSwitch: ModeTarget | null;
   onLogout: () => void;
   /** Avisos fijos de arriba (acceso de soporte, correo, prueba). */
   banners: ReactNode;
@@ -69,6 +76,7 @@ export function SimpleShell({
   fullGroups,
   activeModules,
   isAdmin,
+  modeSwitch,
   onLogout,
   banners,
   children,
@@ -208,7 +216,12 @@ export function SimpleShell({
               <SoporteButton variant="header" />
               <MessagesButton />
               <SimpleBell />
-              <AvatarMenu session={session} activeModules={activeModules} onLogout={onLogout} />
+              <AvatarMenu
+                session={session}
+                activeModules={activeModules}
+                modeSwitch={modeSwitch}
+                onLogout={onLogout}
+              />
             </div>
           </div>
           <nav
@@ -405,10 +418,12 @@ function MessagesButton() {
 function AvatarMenu({
   session,
   activeModules,
+  modeSwitch,
   onLogout,
 }: {
   session: StoredSession;
   activeModules: Set<string> | null;
+  modeSwitch: ModeTarget | null;
   onLogout: () => void;
 }) {
   const t = useTranslations('modoSencillo');
@@ -478,6 +493,14 @@ function AvatarMenu({
               {l.label}
             </Link>
           ))}
+          {/* El paso al modo completo desde cualquier pantalla, no solo desde
+              el final de Ajustes: el mismo cambio que el botón de allí. */}
+          {modeSwitch ? (
+            <>
+              <div className="my-1 h-px bg-border-soft" />
+              <ModeSwitchMenuEntry target={modeSwitch} variant="avatar" />
+            </>
+          ) : null}
           <div className="my-1 h-px bg-border-soft" />
           <button
             type="button"

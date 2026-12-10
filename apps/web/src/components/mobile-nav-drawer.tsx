@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { SIDEBAR_BG_STYLE, SidebarContent, type SidebarGroup } from '@/components/app-sidebar';
 import type { StoredSession } from '@/lib/auth-storage';
+import type { ModeTarget } from '@/lib/mode-switch';
 import { useFocusTrap } from '@/lib/use-focus-trap';
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
   onOpenSearch?: () => void;
   /** Salida del área actual (admin → app); se pinta bajo la cabecera. */
   backLink?: { href: string; label: string };
+  /** «Volver al modo sencillo» en la tira de usuario (ver `SidebarContent`). */
+  modeSwitch?: ModeTarget | null;
 }
 
 /**
@@ -44,6 +47,7 @@ export function MobileNavDrawer({
   onLogout,
   onOpenSearch,
   backLink,
+  modeSwitch,
 }: Props) {
   const t = useTranslations('shell');
   const panelRef = useRef<HTMLElement>(null);
@@ -104,6 +108,7 @@ export function MobileNavDrawer({
           onNavigate={onClose}
           onClose={onClose}
           backLink={backLink}
+          modeSwitch={modeSwitch}
           onOpenSearch={
             onOpenSearch
               ? () => {
