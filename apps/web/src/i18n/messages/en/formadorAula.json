@@ -329,7 +329,6 @@
     "saving": "Saving…",
     "saveChanges": "Save changes",
     "createTemplate": "Create template",
-    "previewPdf": "PDF preview",
     "cancel": "Cancel",
     "emptyTitle": "No templates yet",
     "emptyHint": "The first one you mark as <strong>default</strong> will apply to every course in the tenant without an assigned one.",
@@ -339,6 +338,73 @@
     "markDefault": "Mark as default",
     "edit": "Edit",
     "delete": "Delete",
-    "cantDeleteDefault": "The default template can't be deleted."
+    "cantDeleteDefault": "The default template can't be deleted.",
+    "editorIntro": "Your changes show up in the preview right away. The learner, course, date, number and verification details always appear, whatever the design.",
+    "sectionContent": "Content",
+    "sectionBrand": "Brand",
+    "sectionDesign": "Design",
+    "titleLabel": "Title (optional)",
+    "titlePlaceholder": "CERTIFICATE",
+    "subtitleLabel": "Subtitle (optional)",
+    "subtitlePlaceholder": "OF COMPLETION",
+    "titleHint": "Leave them empty to show “Certificate” and “Of completion” in each learner’s language. With a title of your own, the subtitle only appears if you write one.",
+    "fontLabel": "Typeface",
+    "font": {
+      "modern": "Modern",
+      "classic": "Classic",
+      "elegant": "Elegant",
+      "geometric": "Geometric",
+      "script": "Script"
+    },
+    "fontHint": {
+      "modern": "Clean sans serif",
+      "classic": "Understated book serif",
+      "elegant": "High-contrast title and name",
+      "geometric": "Round and contemporary",
+      "script": "The learner’s name in calligraphy"
+    },
+    "frameLabel": "Frame",
+    "frame": {
+      "classic": "Classic",
+      "simple": "Simple",
+      "corners": "Corners",
+      "none": "No frame"
+    },
+    "backgroundLabel": "Background image",
+    "backgroundHint": "Your own full-page design: A4 landscape, as a PNG, JPG or WebP of up to 10 MB (ideally 2480 × 1754 px). The certificate details are written on top. Adding one removes the frame; you can choose it again.",
+    "backgroundUpload": "Upload image",
+    "backgroundReplace": "Change image",
+    "backgroundRemove": "Remove",
+    "backgroundUploading": "Uploading…",
+    "backgroundError": "We couldn’t upload the image.",
+    "backgroundTooBig": "The image is larger than 10 MB.",
+    "backgroundAlt": "Certificate background image",
+    "withBackground": "custom background",
+    "textColorLabel": "Custom text colour",
+    "textColorHint": "Text is dark by default. On a dark background, turn this on and pick a light colour.",
+    "alignLabel": "Alignment",
+    "align": {
+      "left": "Left",
+      "center": "Centre",
+      "right": "Right"
+    },
+    "marginsLabel": "Content margins (mm)",
+    "marginsHint": "How far the text sits from each edge of the page. Increase them on the side where your background has artwork.",
+    "marginsReset": "Reset",
+    "marginsTooBig": "Those margins leave no room for the content: at least {width} × {height} mm must remain.",
+    "margin": {
+      "top": "Top",
+      "right": "Right",
+      "bottom": "Bottom",
+      "left": "Left"
+    },
+    "showLogoLabel": "Logo or academy name in the header",
+    "showTitleLabel": "Large title",
+    "previewTitle": "Preview",
+    "previewHint": "With a sample learner and course.",
+    "previewOpen": "Open in a new tab",
+    "previewUpdating": "Updating…",
+    "previewEmpty": "Write the body text to see the preview.",
+    "previewFrameTitle": "Certificate preview"
   }
 }
