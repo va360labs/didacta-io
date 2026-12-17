@@ -459,15 +459,18 @@ export class RetentionService {
   }
 
   /**
-   * «Activar con un clic»: crea el mensaje desde la plantilla, en el idioma
-   * del aula y ya encendido. Si ya existe uno de esa plantilla, lo enciende en
-   * vez de crear otro igual.
+   * Activa una plantilla: crea el mensaje en el idioma del aula y ya
+   * encendido. `edits` trae lo que quien administra cambió al revisarla, para
+   * que el mensaje nazca con SU texto y no haya un rato encendido con el
+   * genérico. Si ya existe uno de esa plantilla, aplica los cambios y lo
+   * enciende en vez de crear otro igual (nadie recibe dos bienvenidas).
    */
   async activateTemplate(
     tenantId: string,
     actorId: string,
     templateKey: string,
     now = new Date(),
+    edits: Omit<AutomationPatch, 'enabled'> = {},
   ): Promise<AutomationView> {
     const template = findTemplate(templateKey);
     if (!template) throw new RetentionTemplateNotFoundError();
@@ -476,13 +479,13 @@ export class RetentionService {
       orderBy: { createdAt: 'asc' },
     })) as AutomationRow | null;
     if (existing) {
-      if (!existing.enabled) {
-        await this.prisma.modRetentionAutomation.update({
-          where: { id: existing.id },
-          data: { enabled: true, activatedAt: now },
-        });
-      }
-      return this.getAutomation(tenantId, existing.id);
+      return this.updateAutomation(
+        tenantId,
+        actorId,
+        existing.id,
+        { ...edits, enabled: true },
+        now,
+      );
     }
     const { locale } = await this.ports.academy(tenantId);
     const copy = template.copy[locale];
@@ -498,6 +501,7 @@ export class RetentionService {
         body: copy.body,
         emailEnabled: false,
         emailSubject: copy.subject,
+        ...edits,
         enabled: true,
       },
       now,

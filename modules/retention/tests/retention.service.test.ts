@@ -195,6 +195,46 @@ describe('RetentionService', () => {
       expect(templates.find((t) => t.key === 'welcome')?.automationId).toBe(first.id);
     });
 
+    it('nacen ya con el texto revisado, sin pasar por el genérico', async () => {
+      const a = await service.activateTemplate(A, 'admin', 'come_back', NOON, {
+        body: 'Hola, {nombre}. Esto lo he escrito yo.',
+        days: 21,
+        emailEnabled: true,
+      });
+      expect(a).toMatchObject({
+        templateKey: 'come_back',
+        trigger: 'INACTIVE',
+        enabled: true,
+        body: 'Hola, {nombre}. Esto lo he escrito yo.',
+        days: 21,
+        emailEnabled: true,
+      });
+      // Lo que no se tocó sale de la plantilla.
+      expect(a.name.length).toBeGreaterThan(0);
+      expect(a.emailSubject).toBeTruthy();
+    });
+
+    it('con un texto que no vale no se enciende nada', async () => {
+      await expect(
+        service.activateTemplate(A, 'admin', 'welcome', NOON, { body: 'Hola {nmbre}' }),
+      ).rejects.toBeInstanceOf(RetentionUnknownVariableError);
+      expect(await service.listAutomations(A, NOON)).toEqual([]);
+    });
+
+    it('activar otra vez (dos pestañas) cambia el que hay en vez de crear otro', async () => {
+      const first = await service.activateTemplate(A, 'admin', 'welcome', NOON);
+      await service.updateAutomation(A, 'admin', first.id, { enabled: false }, NOON);
+      const again = await service.activateTemplate(A, 'admin', 'welcome', NOON, {
+        body: 'Hola, {nombre}. Versión nueva.',
+      });
+      expect(again).toMatchObject({
+        id: first.id,
+        enabled: true,
+        body: 'Hola, {nombre}. Versión nueva.',
+      });
+      expect((await service.listAutomations(A, NOON)).length).toBe(1);
+    });
+
     it('la de subir de nivel no se puede activar sin gamificación', async () => {
       ports.disabledModules.add('mod.gamification');
       const t = await service.listTemplates(A, 'es');

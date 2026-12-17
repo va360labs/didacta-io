@@ -12,9 +12,10 @@ import { apiAs, freshTenant, sql, type FreshTenant } from '../helpers/simple-ten
  * Mensajes automáticos y miembros en riesgo (mod.retention) en un aula NUEVA
  * en modo sencillo, de punta a punta y por la UI:
  *
- *  1. Ajustes → «Mensajes automáticos»: la bienvenida se activa con un clic, se
- *     edita con vista previa (datos reales) y se le enciende la copia por
- *     correo. Una alumna que se da de alta recibe el mensaje directo firmado
+ *  1. Ajustes → «Mensajes automáticos»: «Activar» abre la bienvenida para
+ *     revisarla SIN encenderla; al guardar nace con el texto de la creadora.
+ *     Después se edita con vista previa (datos reales) y se le enciende la
+ *     copia por correo. Una alumna que se da de alta recibe el mensaje directo firmado
  *     por quien administra, y el correo llega al buzón local (Mailpit). El
  *     barrido repetido NO lo duplica.
  *  2. Recuperación con inactividad SIMULADA (fechas movidas en la base): la
@@ -191,7 +192,7 @@ test.describe('mensajes automáticos y miembros en riesgo (modo sencillo)', () =
     }
   });
 
-  test('bienvenida: se activa con un clic, llega como mensaje directo y por correo, y no se repite', async ({
+  test('bienvenida: se revisa antes de encenderse, llega como mensaje directo y por correo, y no se repite', async ({
     browser,
   }) => {
     const { page, close } = await abrir(browser, aula, creadora, '/admin/settings');
@@ -199,10 +200,46 @@ test.describe('mensajes automáticos y miembros en riesgo (modo sencillo)', () =
     await expect(seccion).toBeVisible({ timeout: 30_000 });
     await expect(seccion.getByText('Los firma Clara Ruiz')).toBeVisible();
 
-    // Un clic en la plantilla y queda activa en la lista.
-    await seccion.getByTestId('plantilla-welcome').getByRole('button', { name: 'Activar' }).click();
+    // «Activar» abre el editor con el texto de la plantilla, a la vista, y NO
+    // enciende nada: ni en la pantalla ni en la base.
+    const guardados = () =>
+      sql(
+        `SELECT count(*) FROM mod_retention_automation WHERE tenant_id='${creadora.user.tenantId}'`,
+      );
+    const activarBienvenida = seccion
+      .getByTestId('plantilla-welcome')
+      .getByRole('button', { name: 'Activar' });
+    await activarBienvenida.click();
+    const revision = seccion.getByTestId('editor-mensaje');
+    await expect(revision).toBeInViewport();
+    await expect(revision).toContainText('Activar «Bienvenida»');
+    await expect(revision).toContainText('Todavía no se envía a nadie.');
+    await expect(revision.getByLabel('Mensaje')).toHaveValue(/Te doy la bienvenida a \{academia\}/);
+    expect(guardados()).toBe('0');
+
+    // Cambiar de plantilla con el editor abierto cambia el texto (no se queda
+    // el de la anterior) y cancelar no deja nada encendido.
+    await seccion
+      .getByTestId('plantilla-come_back')
+      .getByRole('button', { name: 'Activar' })
+      .click();
+    await expect(revision.getByLabel('Mensaje')).toHaveValue(/Hace unos días que no te veo/);
+    await revision.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(revision).toHaveCount(0);
+    expect(guardados()).toBe('0');
+
+    // Al guardar, nace encendida y ya con el texto de la creadora.
+    await activarBienvenida.click();
+    const suTexto = `${await revision.getByLabel('Mensaje').inputValue()}\n\nUn abrazo, Clara`;
+    await revision.getByLabel('Mensaje').fill(suTexto);
+    await revision.getByRole('button', { name: 'Guardar y activar' }).click();
     const fila = seccion.getByTestId('mensaje-welcome');
     await expect(fila).toBeVisible();
+    expect(
+      sql(
+        `SELECT enabled || '|' || (body LIKE '%Un abrazo, Clara') FROM mod_retention_automation WHERE tenant_id='${creadora.user.tenantId}'`,
+      ),
+    ).toBe('true|true');
     await expect(fila.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
     await expect(seccion.getByTestId('plantilla-welcome')).toHaveCount(0);
 
@@ -240,6 +277,7 @@ test.describe('mensajes automáticos y miembros en riesgo (modo sencillo)', () =
     expect(dms[0]!.lastMessage?.body).toContain(
       `¡Hola, Ana! Te doy la bienvenida a Primer Sorbo ${stamp}`,
     );
+    expect(dms[0]!.lastMessage?.body).toContain('Un abrazo, Clara');
     expect(dms[0]!.lastMessage?.body).toMatch(/\/(spaces\/general|community)/);
     expect(dms[0]!.lastMessage?.body).not.toMatch(/\{[a-z_]+\}/);
 
@@ -371,7 +409,8 @@ test.describe('mensajes automáticos y miembros en riesgo (modo sencillo)', () =
     expect((await directosDe(aula, dora))[0]!.lastMessage?.body).toContain('Te guardo sitio');
   });
 
-  test('otra aula no ve nada de esta ni escribe a sus miembros', async () => {
+  test('otra aula no ve nada de esta ni escribe a sus miembros', async ({ browser }) => {
+    test.setTimeout(120_000);
     const otra = await freshTenant(`mensajesotra${stamp}`, true);
     const op2 = await signinAs(otra, `operador@${otra.slug}.test`, otra.password);
     const lista = await apiAs<{ automations: unknown[] }>(
@@ -406,6 +445,61 @@ test.describe('mensajes automáticos y miembros en riesgo (modo sencillo)', () =
         ),
       ),
     ).toBe(antes);
+
+    // «Activar recuperación» desde «Miembros en riesgo» también se revisa antes.
+    // (Antes, el aula pasa su puesta en marcha: sin ella no deja entrar al panel.)
+    await apiAs(otra.host, '/api/v1/admin/simple-mode/quick-start', {
+      method: 'POST',
+      bearer: op2.tokens.accessToken,
+      body: {
+        academyName: `Otra aula ${stamp}`,
+        offer: 'course',
+        title: 'Latte art',
+        amountCents: 2000,
+        currency: 'eur',
+        locale: 'es',
+      },
+    });
+    await apiAs(otra.host, '/api/v1/me/onboarding/complete', {
+      method: 'POST',
+      bearer: op2.tokens.accessToken,
+      body: {},
+    }).catch(() => undefined);
+    const { page, close } = await abrir(browser, otra, op2, '/admin/users/at-risk');
+    const encendidos = () =>
+      sql(
+        `SELECT count(*) FROM mod_retention_automation WHERE tenant_id='${op2.user.tenantId}' AND trigger='INACTIVE' AND enabled`,
+      );
+    const recuperacion = page
+      .getByTestId('sin-recuperacion')
+      .getByRole('button', { name: 'Activar recuperación' });
+    await recuperacion.click({ timeout: 30_000 });
+    const editor = page.getByTestId('editor-mensaje');
+    await expect(editor.getByLabel('Mensaje')).toHaveValue(/Hace unos días que no te veo/);
+    expect(encendidos()).toBe('0');
+    await editor.getByLabel('Mensaje').fill('Hola, {nombre}. Te echo de menos por aquí.');
+    await editor.getByRole('button', { name: 'Guardar y activar' }).click();
+    await expect(page.getByTestId('miembros-en-riesgo').getByRole('status')).toContainText(
+      'Mensaje de recuperación activado.',
+    );
+    await expect(page.getByTestId('sin-recuperacion')).toHaveCount(0);
+    expect(encendidos()).toBe('1');
+
+    // Si el aula ya tenía el suyo apagado, se abre el SUYO, no la plantilla.
+    sql(
+      `UPDATE mod_retention_automation SET enabled=false WHERE tenant_id='${op2.user.tenantId}' AND trigger='INACTIVE'`,
+    );
+    await page.reload();
+    await recuperacion.click({ timeout: 30_000 });
+    await expect(editor.getByLabel('Mensaje')).toHaveValue(
+      'Hola, {nombre}. Te echo de menos por aquí.',
+    );
+    expect(encendidos()).toBe('0');
+    await editor.getByRole('button', { name: 'Guardar y activar' }).click();
+    await expect(page.getByTestId('sin-recuperacion')).toHaveCount(0);
+    expect(encendidos()).toBe('1');
+    await close();
+
     // Un alumno no puede tocar los mensajes del aula.
     const ana = await signinAs(aula, `ana-${stamp}@example.com`, PASSWORD);
     await expect(

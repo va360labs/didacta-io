@@ -15,6 +15,7 @@ import { apiErrorMessage } from '@/lib/i18n/api-error';
 import { formatDate } from '@/lib/i18n/format';
 import { cn } from '@/lib/utils';
 import { messagingApi } from '@/modules/messaging';
+import { AutomationEditor, type EditorSource } from './automated-messages';
 import {
   isModuleOff,
   retentionApi,
@@ -22,6 +23,7 @@ import {
   type AtRiskReasonKind,
   type AtRiskResult,
   type AtRiskRow,
+  type RetentionSettings,
   type RetentionTemplate,
 } from './client';
 
@@ -51,6 +53,10 @@ export function AtRiskMembers() {
   const [notice, setNotice] = useState<string | null>(null);
   const [writing, setWriting] = useState<AtRiskRow | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<{
+    source: EditorSource;
+    sender: RetentionSettings['sender'];
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -67,12 +73,28 @@ export function AtRiskMembers() {
     return () => clearTimeout(id);
   }, [load, search]);
 
-  async function activateRecovery() {
+  /**
+   * Abre el mensaje de recuperación para revisarlo: no se enciende hasta que se
+   * guarda. Si el aula ya lo tenía (apagado), se abre el suyo, no la plantilla.
+   */
+  async function reviewRecovery() {
     setBusy('recovery');
+    setNotice(null);
     try {
-      await retentionApi.activateTemplate('come_back');
-      setNotice(t('recuperacionActivada'));
-      await load();
+      const [templates, automations, settings] = await Promise.all([
+        retentionApi.templates(),
+        retentionApi.list(),
+        retentionApi.settings(),
+      ]);
+      const own = automations.find((a) => a.trigger === 'INACTIVE');
+      const template = templates.find((x) => x.key === 'come_back');
+      const source: EditorSource | null = own
+        ? { kind: 'automation', automation: own, activar: true }
+        : template
+          ? { kind: 'template', template }
+          : null;
+      if (source) setRecovery({ source, sender: settings.sender });
+      setError(null);
     } catch (err) {
       setError(apiErrorMessage(err, tErrors));
     } finally {
@@ -127,12 +149,25 @@ export function AtRiskMembers() {
           <button
             type="button"
             disabled={busy === 'recovery'}
-            onClick={() => void activateRecovery()}
+            onClick={() => void reviewRecovery()}
             className="h-10 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
           >
             {t('activarRecuperacion')}
           </button>
         </section>
+      ) : null}
+
+      {recovery ? (
+        <AutomationEditor
+          source={recovery.source}
+          sender={recovery.sender}
+          onClose={() => setRecovery(null)}
+          onSaved={async () => {
+            setRecovery(null);
+            setNotice(t('recuperacionActivada'));
+            await load();
+          }}
+        />
       ) : null}
 
       <section className="mt-5 rounded-2xl border border-border bg-surface">

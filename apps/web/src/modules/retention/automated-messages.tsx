@@ -27,8 +27,9 @@ import {
 /**
  * «Mensajes automáticos»: lo que el aula le escribe sola a cada persona
  * (bienvenida, primera semana, si deja de entrar…), firmado por quien la
- * administra. Pensada para quien no es técnico: plantillas que se activan con
- * un clic, frases en vez de opciones y una vista previa con datos reales.
+ * administra. Pensada para quien no es técnico: plantillas ya escritas que se
+ * revisan antes de encenderse, frases en vez de opciones y una vista previa con
+ * datos reales.
  *
  * La misma pieza vale para el modo sencillo (Ajustes) y para el completo
  * (pestaña en Configuración): solo cambia el envoltorio.
@@ -75,6 +76,21 @@ function uiLang(locale: string): UiLang {
 
 const HOURS = Array.from({ length: 25 }, (_, h) => h);
 
+/**
+ * Qué se abre en el editor. Una plantilla NO se enciende al elegirla: primero se
+ * ve y se cambia, y solo al guardar empieza a enviarse. `activar` es lo mismo
+ * para un mensaje propio que estaba apagado.
+ */
+export type EditorSource =
+  | { kind: 'new' }
+  | { kind: 'template'; template: RetentionTemplate }
+  | { kind: 'automation'; automation: Automation; activar?: boolean };
+
+function sourceKey(source: EditorSource): string {
+  if (source.kind === 'template') return `plantilla-${source.template.key}`;
+  return source.kind === 'automation' ? source.automation.id : 'nuevo';
+}
+
 export function AutomatedMessages({ variant = 'simple' }: { variant?: 'simple' | 'full' }) {
   const t = useTranslations('modRetention');
   const tErrors = useTranslations('errors');
@@ -83,7 +99,7 @@ export function AutomatedMessages({ variant = 'simple' }: { variant?: 'simple' |
   const [settings, setSettings] = useState<RetentionSettings | null>(null);
   const [moduleOff, setModuleOff] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Automation | 'new' | null>(null);
+  const [editing, setEditing] = useState<EditorSource | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -106,18 +122,6 @@ export function AutomatedMessages({ variant = 'simple' }: { variant?: 'simple' |
   useEffect(() => {
     void load();
   }, [load]);
-
-  async function activate(key: string) {
-    setBusyKey(key);
-    try {
-      await retentionApi.activateTemplate(key);
-      await load();
-    } catch (err) {
-      setError(apiErrorMessage(err, tErrors));
-    } finally {
-      setBusyKey(null);
-    }
-  }
 
   async function toggle(a: Automation, enabled: boolean) {
     setBusyKey(a.id);
@@ -150,7 +154,7 @@ export function AutomatedMessages({ variant = 'simple' }: { variant?: 'simple' |
         </div>
         <button
           type="button"
-          onClick={() => setEditing('new')}
+          onClick={() => setEditing({ kind: 'new' })}
           className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text hover:border-border-strong"
         >
           <Icon name="plus" size={16} />
@@ -222,7 +226,7 @@ export function AutomatedMessages({ variant = 'simple' }: { variant?: 'simple' |
               />
               <button
                 type="button"
-                onClick={() => setEditing(a)}
+                onClick={() => setEditing({ kind: 'automation', automation: a })}
                 className="text-sm font-semibold text-brand-600 hover:underline"
               >
                 {t('editar')}
@@ -258,9 +262,8 @@ export function AutomatedMessages({ variant = 'simple' }: { variant?: 'simple' |
                 <div className="mt-3 flex items-center gap-3">
                   <button
                     type="button"
-                    disabled={busyKey === tp.key}
-                    onClick={() => void activate(tp.key)}
-                    className="h-9 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                    onClick={() => setEditing({ kind: 'template', template: tp })}
+                    className="h-9 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700"
                   >
                     {t('activar')}
                   </button>
@@ -275,7 +278,8 @@ export function AutomatedMessages({ variant = 'simple' }: { variant?: 'simple' |
 
       {editing ? (
         <AutomationEditor
-          automation={editing === 'new' ? null : editing}
+          key={sourceKey(editing)}
+          source={editing}
           sender={settings?.sender ?? null}
           onClose={() => setEditing(null)}
           onSaved={async () => {
@@ -483,13 +487,13 @@ function RulesPanel({
   );
 }
 
-function AutomationEditor({
-  automation,
+export function AutomationEditor({
+  source,
   sender,
   onClose,
   onSaved,
 }: {
-  automation: Automation | null;
+  source: EditorSource;
   sender: RetentionSettings['sender'];
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -497,32 +501,44 @@ function AutomationEditor({
   const t = useTranslations('modRetention');
   const tErrors = useTranslations('errors');
   const lang = uiLang(useLocale());
-  const [draft, setDraft] = useState<AutomationDraft>(() =>
-    automation
-      ? {
-          trigger: automation.trigger,
-          name: automation.name,
-          days: automation.days,
-          resendAfterDays: automation.resendAfterDays,
-          body: automation.body,
-          emailEnabled: automation.emailEnabled,
-          emailSubject: automation.emailSubject,
-        }
-      : {
-          trigger: 'WELCOME',
-          name: '',
-          days: null,
-          resendAfterDays: null,
-          body: '',
-          emailEnabled: false,
-          emailSubject: '',
-        },
-  );
+  const automation = source.kind === 'automation' ? source.automation : null;
+  const template = source.kind === 'template' ? source.template : null;
+  // Guardar también enciende: todo menos editar un mensaje que ya es del aula.
+  const enciende = !automation || (source.kind === 'automation' && source.activar === true);
+  const [draft, setDraft] = useState<AutomationDraft>(() => {
+    if (automation) {
+      return {
+        trigger: automation.trigger,
+        name: automation.name,
+        days: automation.days,
+        resendAfterDays: automation.resendAfterDays,
+        body: automation.body,
+        emailEnabled: automation.emailEnabled,
+        emailSubject: automation.emailSubject,
+      };
+    }
+    return {
+      trigger: template?.trigger ?? 'WELCOME',
+      name: template?.name ?? '',
+      days: template?.days ?? null,
+      resendAfterDays: template?.resendAfterDays ?? null,
+      body: template?.body ?? '',
+      emailEnabled: false,
+      emailSubject: template?.subject ?? '',
+    };
+  });
   const [preview, setPreview] = useState<PreviewResult | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // Se abre al final de la sección, lejos del botón que lo abrió: sin traerlo a
+  // la vista parecería que el clic no ha hecho nada.
+  useEffect(() => {
+    rootRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
 
   const needsDays = draft.trigger === 'DAYS_AFTER_JOIN' || draft.trigger === 'INACTIVE';
   const variables = useMemo(
@@ -576,10 +592,12 @@ function AutomationEditor({
         resendAfterDays: draft.trigger === 'INACTIVE' ? draft.resendAfterDays : null,
         emailSubject: draft.emailSubject?.trim() || null,
       };
+      const { trigger: _trigger, ...patch } = payload;
+      void _trigger;
       if (automation) {
-        const { trigger: _trigger, ...patch } = payload;
-        void _trigger;
-        await retentionApi.update(automation.id, patch);
+        await retentionApi.update(automation.id, enciende ? { ...patch, enabled: true } : patch);
+      } else if (template) {
+        await retentionApi.activateTemplate(template.key, patch);
       } else {
         await retentionApi.create({ ...payload, enabled: true });
       }
@@ -603,12 +621,17 @@ function AutomationEditor({
 
   return (
     <div
-      className="mt-6 rounded-2xl border-2 border-brand-200 bg-surface p-4 sm:p-5"
+      ref={rootRef}
+      className="mt-6 scroll-mt-24 rounded-2xl border-2 border-brand-200 bg-surface p-4 sm:p-5"
       data-testid="editor-mensaje"
     >
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-[17px] font-bold text-text">
-          {automation ? t('editorEditar') : t('editorNuevo')}
+          {enciende && (template || automation)
+            ? t('editorActivar', { nombre: (template ?? automation)!.name })
+            : automation
+              ? t('editorEditar')
+              : t('editorNuevo')}
         </h3>
         <button
           type="button"
@@ -618,6 +641,7 @@ function AutomationEditor({
           {t('cancelar')}
         </button>
       </div>
+      {enciende ? <p className="mt-1 text-sm text-text-muted">{t('editorSinEnviar')}</p> : null}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
         <div className="min-w-0 space-y-4">
@@ -625,7 +649,7 @@ function AutomationEditor({
             {t('cuando')}
             <select
               value={draft.trigger}
-              disabled={automation !== null}
+              disabled={source.kind !== 'new'}
               onChange={(e) => {
                 const trigger = e.target.value as RetentionTrigger;
                 setDraft((d) => ({
@@ -808,7 +832,7 @@ function AutomationEditor({
           onClick={() => void save()}
           className="h-11 rounded-xl bg-brand-600 px-6 font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
         >
-          {saving ? t('guardando') : automation ? t('guardar') : t('guardarYActivar')}
+          {saving ? t('guardando') : enciende ? t('guardarYActivar') : t('guardar')}
         </button>
         {automation ? (
           <button
