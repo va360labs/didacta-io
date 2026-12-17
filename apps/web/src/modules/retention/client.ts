@@ -164,10 +164,14 @@ export const retentionApi = {
     );
     return res.templates;
   },
-  async activateTemplate(key: string): Promise<Automation> {
+  /** Activa la plantilla con el texto ya revisado (nace encendida con él). */
+  async activateTemplate(
+    key: string,
+    edits: Partial<Omit<AutomationDraft, 'trigger' | 'enabled'>>,
+  ): Promise<Automation> {
     const res = await apiFetch<{ automation: Automation }>(
       `${BASE}/templates/${encodeURIComponent(key)}/activate`,
-      { method: 'POST', body: '{}' },
+      json(edits),
       token(),
     );
     return res.automation;

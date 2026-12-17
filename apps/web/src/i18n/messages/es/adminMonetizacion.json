@@ -51,6 +51,8 @@
     "testimonialRoleLabel": "Cargo",
     "saveConfig": "Guardar configuración",
     "configSaved": "Configuración guardada.",
+    "configNotSaved": "No se ha guardado ningún cambio. {reason}",
+    "configNotSavedFields": "No se ha guardado ningún cambio. Revisa este campo: {fields}.",
     "defaultHeadline": "Hazte miembro",
     "tiers": {
       "title": "Niveles",

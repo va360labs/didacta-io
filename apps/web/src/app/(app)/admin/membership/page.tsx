@@ -25,6 +25,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { CharCounter } from '@/components/ui/char-counter';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { payoutsApi } from '@/lib/payouts';
@@ -35,6 +36,7 @@ import { accessGroupsApi, type AccessGroupListItem } from '@/lib/access-groups';
 import { adminStripeApi } from '@/lib/admin-stripe';
 import { authStorage } from '@/lib/auth-storage';
 import { coursesApi, type Course } from '@/lib/courses';
+import { ApiHttpError } from '@/lib/api-client';
 import { apiErrorMessage } from '@/lib/i18n/api-error';
 import { formatCents } from '@/lib/i18n/format';
 import { CurrencyNotice, MarketPricesFields } from '@/components/admin/price-fields';
@@ -48,6 +50,7 @@ import {
 } from '@/lib/pricing';
 import { minorToInput } from '@/lib/stripe-currencies';
 import {
+  MEMBERSHIP_TEXT_MAX as MAX,
   membershipAdminApi,
   type MembershipAdminPlan,
   type MembershipAdminTiers,
@@ -88,6 +91,47 @@ const EMPTY_DRAFT: PlanDraft = {
 };
 
 /**
+ * Resultado de la última acción y DÓNDE se enseña: al lado del botón que la
+ * lanzó. La página es larga y un aviso arriba del todo no se ve desde «Guardar
+ * configuración», al final: parecía que se había guardado y no era así.
+ */
+interface Feedback {
+  where: 'top' | 'plans' | 'config';
+  kind: 'error' | 'ok';
+  text: string;
+}
+
+/** Campo que rechaza la API → su etiqueta en el formulario de la página. */
+const CONFIG_FIELD_LABELS = {
+  headline: 'headlineLabel',
+  subheadline: 'subheadlineLabel',
+  accessGroupId: 'groupLabel',
+  trialLessonLimit: 'trialLimitLabel',
+  coursePrices: 'coursePricesTitle',
+  testimonialQuote: 'testimonialQuoteLabel',
+  testimonialAuthor: 'testimonialAuthorLabel',
+  testimonialRole: 'testimonialRoleLabel',
+} as const;
+
+function FeedbackNote({ feedback }: { feedback: Feedback }) {
+  return feedback.kind === 'error' ? (
+    <p
+      role="alert"
+      className="rounded-lg border border-danger-500/40 bg-danger-50 px-3 py-2 text-sm text-danger-700"
+    >
+      {feedback.text}
+    </p>
+  ) : (
+    <p
+      role="status"
+      className="rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm text-success-700"
+    >
+      {feedback.text}
+    </p>
+  );
+}
+
+/**
  * Modo sencillo sin cobros de plataforma: la pestaña «Ventas» llega aquí y
  * enseña lo sencillo (enlace, precio y referidos). La configuración completa
  * de la membresía sigue en la misma ruta con `?full=1`.
@@ -119,8 +163,7 @@ function MembresiaCompleta() {
   const [config, setConfig] = useState<MembershipConfig | null>(null);
   const [groups, setGroups] = useState<AccessGroupListItem[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [busy, setBusy] = useState(false);
   // null mientras carga; false si ni el tenant ni el fallback global tienen
   // Stripe configurado — la config de planes/página se guarda igual, pero el
@@ -137,6 +180,7 @@ function MembresiaCompleta() {
   const [tierData, setTierData] = useState<MembershipAdminTiers | null>(null);
   const hasPaidTiers = tierData?.tiers.some((tier) => !tier.isFree) ?? false;
   const shownPlans = plans && hasPaidTiers ? plans.filter((p) => !p.tierId) : plans;
+  const plansCardHidden = hasPaidTiers && shownPlans?.length === 0;
 
   // Alta/edición de plan
   const [draft, setDraft] = useState<PlanDraft>(EMPTY_DRAFT);
@@ -166,6 +210,21 @@ function MembresiaCompleta() {
     return authStorage.getAccessToken();
   }
 
+  function fail(where: Feedback['where'], text: string) {
+    setFeedback({ where, kind: 'error', text });
+  }
+
+  function done(where: Feedback['where'], text: string) {
+    setFeedback({ where, kind: 'ok', text });
+  }
+
+  /** El aviso de una zona (el de planes sube arriba si su tarjeta no se pinta). */
+  function feedbackAt(where: Feedback['where']) {
+    if (!feedback) return null;
+    const place = feedback.where === 'plans' && plansCardHidden ? 'top' : feedback.where;
+    return place === where ? <FeedbackNote feedback={feedback} /> : null;
+  }
+
   /** Tras un cambio en «Niveles»: sus precios (y los que adopta el primer nivel) cambian. */
   async function reloadPlans() {
     const bearer = token();
@@ -173,7 +232,7 @@ function MembresiaCompleta() {
     try {
       setPlans(await membershipAdminApi.listPlans(bearer));
     } catch (e) {
-      setError(apiErrorMessage(e, tErrors));
+      fail('top', apiErrorMessage(e, tErrors));
     }
   }
 
@@ -193,7 +252,7 @@ function MembresiaCompleta() {
         setCourses(courseList);
         applyConfig(cfg, planList[0]?.currency ?? 'eur');
       } catch (e) {
-        setError(apiErrorMessage(e, tErrors));
+        fail('top', apiErrorMessage(e, tErrors));
       }
       // Aviso proactivo, no bloqueante: guardar planes/página no depende de
       // Stripe, pero el checkout real de /join sí — mejor avisar aquí que
@@ -266,7 +325,7 @@ function MembresiaCompleta() {
     if (!bearer) return;
     const amountCents = amountToCents(draft.amountRaw, draft.currency, locale);
     if (!draft.name.trim() || amountCents === null) {
-      setError(t('planNeedsNamePrice'));
+      fail('plans', t('planNeedsNamePrice'));
       return;
     }
     const compareAtCents = draft.compareAtRaw.trim()
@@ -284,7 +343,7 @@ function MembresiaCompleta() {
     if (marketOnlyErrors.length) return;
     const trialDays = Number(draft.trialDays) || 0;
     setBusy(true);
-    setError(null);
+    setFeedback(null);
     try {
       const input = {
         name: draft.name.trim(),
@@ -301,9 +360,9 @@ function MembresiaCompleta() {
       setPlans(await membershipAdminApi.listPlans(bearer));
       setDraft(emptyDraft());
       setEditingId(null);
-      setNotice(editingId ? t('planUpdated') : t('planCreated'));
+      done('plans', editingId ? t('planUpdated') : t('planCreated'));
     } catch (e) {
-      setError(apiErrorMessage(e, tErrors));
+      fail('plans', apiErrorMessage(e, tErrors));
     } finally {
       setBusy(false);
     }
@@ -317,7 +376,7 @@ function MembresiaCompleta() {
       await membershipAdminApi.updatePlan(bearer, plan.id, { active: !plan.active });
       setPlans(await membershipAdminApi.listPlans(bearer));
     } catch (e) {
-      setError(apiErrorMessage(e, tErrors));
+      fail('plans', apiErrorMessage(e, tErrors));
     } finally {
       setBusy(false);
     }
@@ -330,9 +389,9 @@ function MembresiaCompleta() {
     try {
       await membershipAdminApi.deletePlan(bearer, plan.id);
       setPlans(await membershipAdminApi.listPlans(bearer));
-      setNotice(t('planDeleted'));
+      done('plans', t('planDeleted'));
     } catch (e) {
-      setError(apiErrorMessage(e, tErrors));
+      fail('plans', apiErrorMessage(e, tErrors));
     } finally {
       setBusy(false);
     }
@@ -356,6 +415,22 @@ function MembresiaCompleta() {
     setMarketErrors([]);
   }
 
+  /**
+   * Por qué no se guardó la página. La API valida todo junto: con un campo mal
+   * no guarda ninguno, así que se dice eso y qué campo es (el texto de la
+   * validación es técnico y está en inglés).
+   */
+  function configErrorText(e: unknown): string {
+    const fields = new Set<string>();
+    for (const issue of (e instanceof ApiHttpError && e.issues) || []) {
+      const key = issue.path.split('.')[0] as keyof typeof CONFIG_FIELD_LABELS;
+      if (key in CONFIG_FIELD_LABELS) fields.add(`«${t(CONFIG_FIELD_LABELS[key])}»`);
+    }
+    return fields.size > 0
+      ? t('configNotSavedFields', { fields: [...fields].join(', ') })
+      : t('configNotSaved', { reason: apiErrorMessage(e, tErrors) });
+  }
+
   async function saveConfig() {
     const bearer = token();
     if (!bearer) return;
@@ -364,11 +439,11 @@ function MembresiaCompleta() {
     // el admin probablemente quería).
     const parsedTrialLimit = Number.parseInt(trialLessonLimit, 10);
     if (!Number.isFinite(parsedTrialLimit) || parsedTrialLimit < 0 || parsedTrialLimit > 1000) {
-      setError(t('trialLimitInvalid'));
+      fail('config', t('trialLimitInvalid'));
       return;
     }
     setBusy(true);
-    setError(null);
+    setFeedback(null);
     try {
       const coursePrices = Object.entries(priceByCourse)
         .map(([courseId, amount]) => ({
@@ -393,9 +468,9 @@ function MembresiaCompleta() {
         testimonialRole: tRole.trim() || null,
       });
       applyConfig(updated);
-      setNotice(t('configSaved'));
+      done('config', t('configSaved'));
     } catch (e) {
-      setError(apiErrorMessage(e, tErrors));
+      fail('config', configErrorText(e));
     } finally {
       setBusy(false);
     }
@@ -447,22 +522,13 @@ function MembresiaCompleta() {
         </p>
       ) : null}
 
-      {error && (
-        <p className="rounded-lg border border-danger-500/40 bg-danger-50 px-3 py-2 text-sm text-danger-700">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="rounded-lg border border-success/30 bg-success/5 px-3 py-2 text-sm text-success-700">
-          {notice}
-        </p>
-      )}
+      {feedbackAt('top')}
 
       {/* ── Niveles (Básico, Pro, Gratis…) ── */}
       <TiersEditor variant="full" onData={setTierData} onMutated={() => void reloadPlans()} />
 
       {/* ── Planes ── (con niveles de pago, solo los que se quedaran sin nivel) */}
-      {hasPaidTiers && shownPlans?.length === 0 ? null : (
+      {plansCardHidden ? null : (
         <Card>
           <CardHeader>
             <CardTitle>{t('plansTitle')}</CardTitle>
@@ -529,6 +595,8 @@ function MembresiaCompleta() {
               </ul>
             )}
 
+            {feedbackAt('plans')}
+
             {/* Alta / edición (con niveles de pago, un plan nuevo va en su nivel) */}
             {hasPaidTiers && !editingId ? null : (
               <div className="grid gap-3 rounded-xl border border-border bg-surface-2 p-4 md:grid-cols-2">
@@ -537,6 +605,7 @@ function MembresiaCompleta() {
                   <Input
                     id="plan-name"
                     placeholder={t('namePlaceholder')}
+                    maxLength={MAX.planName}
                     value={draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                   />
@@ -667,9 +736,12 @@ function MembresiaCompleta() {
               <Input
                 id="cfg-headline"
                 value={headline}
+                maxLength={MAX.headline}
+                aria-describedby="cfg-headline-count"
                 placeholder={t('defaultHeadline')}
                 onChange={(e) => setHeadline(e.target.value)}
               />
+              <CharCounter id="cfg-headline-count" value={headline} max={MAX.headline} />
             </div>
             {hasPaidTiers ? (
               <p
@@ -700,10 +772,13 @@ function MembresiaCompleta() {
               <Textarea
                 id="cfg-sub"
                 rows={2}
+                maxLength={MAX.subheadline}
+                aria-describedby="cfg-sub-count"
                 placeholder={t('subheadlinePlaceholder')}
                 value={subheadline}
                 onChange={(e) => setSubheadline(e.target.value)}
               />
+              <CharCounter id="cfg-sub-count" value={subheadline} max={MAX.subheadline} />
             </div>
           </div>
 
@@ -763,28 +838,38 @@ function MembresiaCompleta() {
               <Textarea
                 id="cfg-tquote"
                 rows={3}
+                maxLength={MAX.testimonialQuote}
+                aria-describedby="cfg-tquote-count"
                 value={tQuote}
                 onChange={(e) => setTQuote(e.target.value)}
               />
+              <CharCounter id="cfg-tquote-count" value={tQuote} max={MAX.testimonialQuote} />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="cfg-tauthor">{t('testimonialAuthorLabel')}</Label>
               <Input
                 id="cfg-tauthor"
+                maxLength={MAX.testimonialAuthor}
                 value={tAuthor}
                 onChange={(e) => setTAuthor(e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="cfg-trole">{t('testimonialRoleLabel')}</Label>
-              <Input id="cfg-trole" value={tRole} onChange={(e) => setTRole(e.target.value)} />
+              <Input
+                id="cfg-trole"
+                maxLength={MAX.testimonialRole}
+                value={tRole}
+                onChange={(e) => setTRole(e.target.value)}
+              />
             </div>
           </div>
 
-          <div>
+          <div className="flex flex-col items-start gap-3">
             <Button disabled={busy} onClick={() => void saveConfig()}>
               {t('saveConfig')}
             </Button>
+            {feedbackAt('config')}
           </div>
         </CardContent>
       </Card>

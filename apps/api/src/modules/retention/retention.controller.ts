@@ -49,6 +49,10 @@ const automationSchema = z.object({
 
 const patchSchema = automationSchema.omit({ trigger: true }).partial();
 
+// Activar una plantilla con los cambios de quien la revisó. Sin cuerpo (o `{}`)
+// se activa tal cual viene escrita.
+const activateTemplateSchema = patchSchema.omit({ enabled: true }).default({});
+
 const settingsSchema = z.object({
   senderUserId: z.string().uuid().nullish(),
   manualCooldownHours: z.number().int().optional(),
@@ -123,13 +127,19 @@ export class RetentionController {
 
   @Post('admin/templates/:key/activate')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Activa una plantilla con un clic (o la reenciende si ya existe).' })
+  @ApiOperation({
+    summary: 'Activa una plantilla, con los cambios que se manden (o la reenciende si ya existe).',
+  })
   async activateTemplate(
     @CurrentUser() user: SessionClaims | undefined,
     @Param('key') key: string,
+    @Body(new ZodValidationPipe(activateTemplateSchema))
+    dto: z.infer<typeof activateTemplateSchema>,
   ) {
     const u = this.requireAdmin(user);
-    return { automation: await this.service.activateTemplate(u.tenantId, u.sub, key) };
+    return {
+      automation: await this.service.activateTemplate(u.tenantId, u.sub, key, undefined, dto),
+    };
   }
 
   @Get('admin/automations')
