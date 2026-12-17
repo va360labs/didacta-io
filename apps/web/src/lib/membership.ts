@@ -129,6 +129,20 @@ export interface MembershipPage {
   couponsAtCheckout?: boolean;
 }
 
+/**
+ * Largo máximo de los textos de la página de compra. Son los mismos límites que
+ * valida la API (`membershipConfigSchema` y `planShape` en `membership.dto.ts`):
+ * si cambian allí, cambian aquí.
+ */
+export const MEMBERSHIP_TEXT_MAX = {
+  planName: 80,
+  headline: 120,
+  subheadline: 300,
+  testimonialQuote: 600,
+  testimonialAuthor: 120,
+  testimonialRole: 120,
+} as const;
+
 export interface MembershipConfig {
   tenantId: string;
   active: boolean;

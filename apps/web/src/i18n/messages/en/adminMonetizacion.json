@@ -51,6 +51,8 @@
     "testimonialRoleLabel": "Role",
     "saveConfig": "Save configuration",
     "configSaved": "Configuration saved.",
+    "configNotSaved": "No changes were saved. {reason}",
+    "configNotSavedFields": "No changes were saved. Check this field: {fields}.",
     "defaultHeadline": "Become a member",
     "tiers": {
       "title": "Levels",
